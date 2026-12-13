@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IC Work Board</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a2540'/%3E%3Crect x='7' y='8' width='5' height='16' rx='2' fill='%238fd3ff'/%3E%3Crect x='14' y='8' width='5' height='11' rx='2' fill='%23fff'/%3E%3Crect x='21' y='8' width='5' height='7' rx='2' fill='%23ff5c8a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm mission control for a small engineering team.
+   IDEA: an operations wall — strips of work on one axis, trouble in pink.
+   PICTURE: each tab's working view (board, project cards, timeline) fills the first screen.
+   COLOUR/TYPE: deep sea #0a2540, sky #8fd3ff = moving, pink #ff5c8a = trouble, mint = done; Hanken Grotesk.
+   LAYOUT: header + sticky pill tabs, one view at a time, dialogs for add/edit. */
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0f2f52;--card:#133a66;--line:#21507f;--ink:#fff;--mute:#a9c1dc;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#6fe3b4;--amber:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--bg2);min-height:44px;padding:0 16px}
+button.pri{background:var(--sky);color:#0a2540;border-color:var(--sky);font-weight:600}
+button.ghost{background:none;border-color:transparent;color:var(--mute)}
+button.danger{color:var(--pink)}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+select,input,textarea{background:var(--bg2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+textarea{padding:10px 12px;min-height:80px;resize:vertical}
+h1{font-weight:300;font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0;text-wrap:balance}
+h2{font-weight:600;font-size:20px;margin:0 0 14px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px}
+.empty{color:var(--mute);font-size:14px;padding:14px 4px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 18px}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+.who{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mute)}
+@media(max-width:600px){.who .em{display:none}}
+.av{width:30px;height:30px;border-radius:50%;background:var(--sky);color:#0a2540;display:grid;place-items:center;font-weight:700;font-size:13px}
+.live{display:inline-flex;gap:6px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}.dot.err{background:var(--pink)}
+nav.tabs{position:sticky;top:0;z-index:5;background:rgba(10,37,64,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.tabrow{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 0;scrollbar-width:none}
+.tabrow::-webkit-scrollbar{display:none}
+.tab{flex:none;scroll-snap-align:start;border-radius:999px;border:1px solid transparent;background:none;color:var(--mute);padding:0 18px;display:inline-flex;gap:8px;align-items:center;font-weight:500;transition:background .15s,color .15s}
+.tab:hover{color:var(--ink);background:var(--bg2)}
+.tab[aria-selected=true]{background:var(--ink);color:#0a2540;font-weight:600}
+.tab .n{font-size:12px;border-radius:999px;padding:1px 7px;background:rgba(143,211,255,.18);color:var(--sky)}
+.tab[aria-selected=true] .n{background:#0a2540;color:#fff}
+.tab .n.warn{background:rgba(255,92,138,.2);color:var(--pink)}
+main{padding:28px 0 100px}
+.view{display:none}.view.on{display:block;animation:fade .2s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.fab{position:fixed;right:max(4vw,16px);bottom:20px;z-index:6;min-height:56px;border-radius:999px;padding:0 22px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+</style>
+<header><div class="wrap">
+  <div class="top">
+    <div>
+      <div class="who"><span class="av" id="av">·</span><span id="meName">Signing in…</span><span class="em" id="meEmail"></span><span class="live"><span class="dot" id="dot"></span><span id="liveT">Connecting</span></span></div>
+      <h1 id="headline" style="margin-top:10px">Innovation Center work board</h1>
+    </div>
+    <button id="btnRefresh">Refresh</button>
+  </div>
+</div></header>
+<nav class="tabs" aria-label="Sections"><div class="wrap"><div class="tabrow" role="tablist" id="tabs">
+  <button class="tab" role="tab" data-tab="overview">Overview</button>
+  <button class="tab" role="tab" data-tab="board">Board <span class="n" id="nBoard">0</span></button>
+  <button class="tab" role="tab" data-tab="projects">Projects <span class="n" id="nProj">0</span></button>
+  <button class="tab" role="tab" data-tab="timeline">Timeline <span class="n warn" id="nLate" hidden>0</span></button>
+  <button class="tab" role="tab" data-tab="mine">My tasks <span class="n" id="nMine">0</span></button>
+</div></div></nav>
+
+<main class="wrap">
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.kpi{background:var(--bg2);padding:16px 18px;text-align:left;border:0;border-radius:0;min-height:auto;cursor:pointer}
+.kpi:hover{background:var(--card)}.kpi b{display:block;font-size:clamp(28px,4vw,42px);font-weight:300;line-height:1.1}
+.kpi.warn b{color:var(--pink)}.kpi.go b{color:var(--sky)}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:first-child{grid-column:1/-1}}
+.ov{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-top:18px}
+@media(max-width:900px){.ov{grid-template-columns:minmax(0,1fr)}}
+.nudge{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid rgba(255,210,122,.45);background:rgba(255,210,122,.08);border-radius:14px;padding:14px 16px;margin-top:18px}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.list li:first-child{border-top:0}.list li:hover .lt{color:var(--sky)}
+.lt{font-weight:500}.due{white-space:nowrap;color:var(--mute);font-size:14px}.due.late{color:var(--pink);font-weight:600}.due.soon{color:var(--amber)}
+.stagebar{display:flex;height:34px;border-radius:10px;overflow:hidden;gap:2px;margin:6px 0 10px}
+.stagebar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px}
+.bar{display:grid;grid-template-columns:90px minmax(0,1fr) 28px;gap:10px;align-items:center;margin:9px 0;font-size:14px}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--sky)}.bar em{font-style:normal;text-align:right}
+</style>
+<section class="view" id="v-overview" role="tabpanel">
+  <div class="kpis">
+    <button class="kpi" data-go="board"><span class="small mute">Open tasks</span><b id="kOpen">–</b></button>
+    <button class="kpi go" data-go="board" data-f="In Progress"><span class="small mute">In progress</span><b id="kProg">–</b></button>
+    <button class="kpi warn" data-go="board" data-f="Blocked"><span class="small mute">Blocked</span><b id="kBlock">–</b></button>
+    <button class="kpi warn" data-go="timeline"><span class="small mute">Overdue</span><b id="kLate">–</b></button>
+    <button class="kpi" data-go="timeline"><span class="small mute">Due in 7 days</span><b id="kWeek">–</b></button>
+  </div>
+  <div class="nudge" id="nudge" hidden><span id="nudgeT"></span><button class="pri" id="btnFix">Fix now</button></div>
+  <div class="ov">
+    <div class="panel"><h2>Needs attention</h2><ul class="list" id="attn"></ul></div>
+    <div style="display:grid;gap:18px">
+      <div class="panel"><h2>Projects by stage</h2><div class="stagebar" id="stagebar"></div><div class="legend" id="stageleg"></div></div>
+      <div class="panel"><h2>Who's carrying what</h2><div id="load"></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.filters input{flex:2 1 200px}.filters select{flex:1 1 150px;width:auto}
+.chipf{display:inline-flex;align-items:center;gap:8px;border-radius:999px;background:rgba(255,210,122,.14);color:var(--amber);padding:0 6px 0 14px;font-size:14px;min-height:44px}
+.chipf button{min-height:32px;padding:0 10px;border:0;background:none;color:inherit}
+.board{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+@media(max-width:900px){.board{grid-template-columns:repeat(4,minmax(80vw,1fr))}}
+.col{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px;scroll-snap-align:start;min-height:240px;transition:border-color .15s}
+.col.over{border-color:var(--sky);background:#123459}
+.colh{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin:2px 4px 10px}.colh span{font-weight:400;color:var(--mute);font-size:13px}
+.col[data-s="In Progress"] .colh{color:var(--sky)}.col[data-s="Blocked"] .colh{color:var(--pink)}.col[data-s="Done"] .colh{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;cursor:grab;text-align:left;width:100%;display:block;min-height:auto;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.card:hover{border-color:#3a6da3}.card.dragging{opacity:.4}
+.card .t{font-weight:600;line-height:1.3;margin-bottom:8px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px;color:var(--mute)}
+.pchip{border-radius:999px;padding:1px 9px;background:rgba(143,211,255,.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pr{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.miss{color:var(--amber)}
+</style>
+<section class="view" id="v-board" role="tabpanel">
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
+    <select id="fProj" aria-label="Project"></select>
+    <select id="fOwner" aria-label="Owner"></select>
+    <span class="chipf" id="fChip" hidden><span id="fChipT"></span><button id="fChipX" aria-label="Clear filter">✕</button></span>
+  </div>
+  <div class="board" id="board"></div>
+  <p class="small mute">Drag a card to another column, or click it to edit. On a phone, click it and change the status.</p>
+</section>
+
+<style>
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.pcard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;border-top:5px solid var(--c);display:flex;flex-direction:column;gap:10px}
+.pcard h3{margin:0;font-size:18px;line-height:1.25}
+.ptag{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.ptag span{border-radius:999px;padding:1px 9px;background:rgba(255,255,255,.07)}
+.prog{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.prog i{display:block;height:100%;background:var(--ok)}
+.pcard .list li{font-size:14px;padding:7px 0}
+.pcard .next{font-size:14px;color:var(--mute)}
+.pcard .add{align-self:flex-start;min-height:38px;font-size:14px}
+.areaf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.areaf button{border-radius:999px;min-height:38px;font-size:14px}.areaf button[aria-pressed=true]{background:var(--ink);color:#0a2540}
+</style>
+<section class="view" id="v-projects" role="tabpanel">
+  <div class="areaf" id="areaf"></div>
+  <div class="pgrid" id="pgrid"></div>
+</section>
+
+<style>
+.tl{display:grid;gap:18px}
+.wk{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;border-top:1px solid var(--line);padding-top:14px}
+.wk:first-child{border-top:0}
+.wk h3{margin:0;font-size:15px;font-weight:600}.wk h3 small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.wk.late h3{color:var(--pink)}
+.trow{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;background:var(--bg2);margin-bottom:6px;cursor:pointer;border-left:4px solid var(--c)}
+.trow:hover{background:var(--card)}.trow .d{font-size:14px;color:var(--mute);white-space:nowrap}
+@media(max-width:600px){.wk{grid-template-columns:minmax(0,1fr)}.trow{grid-template-columns:56px minmax(0,1fr)}.trow .o{display:none}}
+</style>
+<section class="view" id="v-timeline" role="tabpanel"><div class="tl" id="tl"></div></section>
+
+<style>
+.mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.mine{grid-template-columns:minmax(0,1fr)}}
+.mine .panel h2{display:flex;justify-content:space-between}.mine .panel h2 span{color:var(--mute);font-weight:400;font-size:14px}
+.tick{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.tick:first-of-type{border-top:0}
+.tick input{width:22px;height:22px;min-height:auto;margin:11px;accent-color:var(--ok)}
+.tick .b{cursor:pointer;padding:8px 0}.tick .b:hover .lt{color:var(--sky)}
+</style>
+<section class="view" id="v-mine" role="tabpanel">
+  <p class="mute" id="mineIntro" style="margin-top:0"></p>
+  <div class="mine">
+    <div class="panel"><h2>Today &amp; overdue <span id="cm1"></span></h2><div id="m1"></div></div>
+    <div class="panel"><h2>This week <span id="cm2"></span></h2><div id="m2"></div></div>
+    <div class="panel"><h2>Later / no date <span id="cm3"></span></h2><div id="m3"></div></div>
+  </div>
+</section>
+</main>
+
+<button class="pri fab" id="btnAdd">+ Task</button>
+
+<style>
+dialog{background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(540px,94vw)}
+dialog::backdrop{background:rgba(4,15,30,.72)}
+.f{display:grid;gap:6px;margin-bottom:12px}.f label{font-size:13px;color:var(--mute)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.row2{grid-template-columns:minmax(0,1fr)}}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}.acts .sp{margin-right:auto}
+.msg{font-size:14px;min-height:20px;color:var(--amber)}
+details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#fff;color:#0a2540;border-radius:12px;padding:10px 10px 10px 16px;display:none;gap:12px;align-items:center;z-index:10;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:92vw}
+.toast button{min-height:36px;background:#0a2540;color:#fff;border:0}
+.gate{max-width:560px;margin:10vh auto;text-align:center}
+</style>
+<dialog id="dlg"><form id="frm" method="dialog">
+  <h2 id="dlgT">New task</h2>
+  <div class="f"><label for="xT">What needs doing?</label><input id="xT" required maxlength="300" autocomplete="off"></div>
+  <p class="small mute" id="defaults" style="margin:-4px 0 12px"></p>
+  <details id="more"><summary>Project, owner, due date, priority…</summary>
+    <div class="f"><label for="xP">Project</label><select id="xP"></select></div>
+    <div class="row2">
+      <div class="f"><label for="xS">Status</label><select id="xS"><option>To Do</option><option>In Progress</option><option>Blocked</option><option>Done</option></select></div>
+      <div class="f"><label for="xR">Priority</label><select id="xR"><option value="">None</option><option>High</option><option>Medium</option><option>Low</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="f"><label for="xO">Owner</label><select id="xO"></select></div>
+      <div class="f"><label for="xD">Due</label><input id="xD" type="date"></div>
+    </div>
+    <div class="f"><label for="xN">Notes</label><textarea id="xN" maxlength="1900"></textarea></div>
+  </details>
+  <div class="msg" id="xMsg"></div>
+  <div class="acts"><button type="button" class="ghost danger sp" id="btnDel" hidden>Delete</button><a class="small" id="xLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="btnCancel">Cancel</button><button class="pri" type="submit" id="btnSave">Save</button></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastU">Undo</button></div>
+
+<script>
+{
+const STATUSES=["To Do","In Progress","Blocked","Done"];
+const STAGES=["Idea","Prefeasibility","Prototype / Bench Test","Field Pilot","Ongoing / Ops","Done"];
+const STAGE_C=["#5d7fa3","#ffd27a","#ffb36b","#8fd3ff","#c7a6ff","#6fe3b4"];
+const AREA_C={"Energy Harvesting":"#ffb36b","Campus & Lab":"#6fe3b4","Power Systems":"#8fd3ff","Sustainability":"#d6b98c","AI & Digital":"#c7a6ff","Storage":"#ff8fc0"};
+const PR_C={High:"#ff5c8a",Medium:"#ffd27a",Low:"#a9c1dc"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const day0=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const pday=s=>{if(!s)return null;const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const fmt=d=>d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
+const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const nextThu=()=>{const t=day0();let n=(4-t.getDay()+7)%7;if(n===0)n=7;return addD(t,n)};
+const areaC=p=>(p&&AREA_C[p.area])||"#8fd3ff";
+
+let S={me:null,team:[],tasks:[],projects:[]},P={},tab="overview",boardFilter=null,areaSel="";
+
+async function api(path,opt={}){
+  const r=await fetch("/api/"+path,{method:opt.method||"GET",headers:{"content-type":"application/json"},body:opt.body?JSON.stringify(opt.body):undefined,credentials:"same-origin"});
+  let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok)throw Object.assign(new Error(d.error||("Error "+r.status)),{status:r.status});
+  return d;
+}
+function live(k,t){$("dot").className="dot "+k;$("liveT").textContent=t}
+
+async function load(){
+  live("","Loading…");
+  try{
+    const d=await api("data");S=d;P=Object.fromEntries(d.projects.map(p=>[p.id,p]));
+    S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});
+    $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
+    live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
+    try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
+    fillSelects();render();
+  }catch(e){
+    live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
+    if(!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
+  }
+}
+const open=()=>S.tasks.filter(t=>t.status!=="Done");
+function dueCls(d){if(!d)return"";const n=(d-day0())/864e5;return n<0?"late":n<=7?"soon":""}
+function dueTxt(d){if(!d)return"";const n=Math.round((d-day0())/864e5);return n<0?(-n)+"d late":n===0?"Today":n===1?"Tomorrow":fmt(d)}
+
+function fillSelects(){
+  const owners=[...new Set(S.team.concat(S.tasks.map(t=>t.owner)).filter(Boolean))];
+  const keep=(id,html)=>{const v=$(id).value;$(id).innerHTML=html;if([...$(id).options].some(o=>o.value===v))$(id).value=v};
+  keep("fProj",`<option value="">All projects</option>`+S.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""));
+  keep("fOwner",`<option value="">Everyone</option>`+owners.map(o=>`<option>${esc(o)}</option>`).join("")+`<option value="__none">No owner</option>`);
+  $("xP").innerHTML=`<option value="">No project</option>`+S.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("xO").innerHTML=`<option value="">No owner</option>`+owners.map(o=>`<option>${esc(o)}</option>`).join("");
+}
+
+function render(){
+  const T=day0(),W=addD(T,7),o=open();
+  const late=o.filter(t=>t.d&&t.d<T),week=o.filter(t=>t.d&&t.d>=T&&t.d<=W),blk=o.filter(t=>t.status==="Blocked");
+  const mine=o.filter(t=>S.me&&t.owner===S.me.name);
+  $("nBoard").textContent=o.length;$("nProj").textContent=S.projects.length;$("nMine").textContent=mine.length;
+  $("nLate").hidden=!late.length;$("nLate").textContent=late.length;
+  $("headline").textContent=o.length?`${o.length} open tasks${late.length?` · ${late.length} overdue`:""}${blk.length?` · ${blk.length} blocked`:""}`:"Innovation Center work board";
+  renderOverview(o,late,week,blk);renderBoard();renderProjects();renderTimeline(o);renderMine(mine);
+}
+
+function renderOverview(o,late,week,blk){
+  $("kOpen").textContent=o.length;$("kProg").textContent=o.filter(t=>t.status==="In Progress").length;$("kBlock").textContent=blk.length;$("kLate").textContent=late.length;$("kWeek").textContent=week.length;
+  const noOwner=o.filter(t=>!t.owner).length,noDue=o.filter(t=>!t.d).length;
+  $("nudge").hidden=!(noOwner||noDue);
+  $("nudgeT").textContent=[noOwner&&`${noOwner} task${noOwner>1?"s have":" has"} no owner`,noDue&&`${noDue} ${noDue>1?"have":"has"} no due date`].filter(Boolean).join(" and ")+". Reminders can't warn anyone about these.";
+  const attn=[...late.map(t=>[t,"late"]),...blk.filter(t=>!(t.d&&t.d<day0())).map(t=>[t,"blk"]),...week.filter(t=>t.status!=="Blocked").map(t=>[t,"week"])].slice(0,8);
+  $("attn").innerHTML=attn.length?attn.map(([t,k])=>`<li data-id="${esc(t.id)}"><span><span class="lt">${esc(t.title)}</span><br><span class="small mute">${esc(t.p?t.p.name:"No project")} · ${esc(t.owner||"no owner")}</span></span><span class="due ${k==="late"?"late":k==="blk"?"late":"soon"}">${k==="blk"?"Blocked":dueTxt(t.d)}</span></li>`).join("")
+    :`<li class="mute" style="cursor:default">Nothing overdue, blocked or due this week. 🎉</li>`;
+  const counts=STAGES.map(s=>S.projects.filter(p=>p.stage===s).length),tot=counts.reduce((a,b)=>a+b,0)||1;
+  $("stagebar").innerHTML=counts.map((n,i)=>n?`<i style="flex:${n};background:${STAGE_C[i]}" title="${esc(STAGES[i])}: ${n}"></i>`:"").join("");
+  $("stageleg").innerHTML=counts.map((n,i)=>n?`<span style="--c:${STAGE_C[i]}">${esc(STAGES[i])} ${n}</span>`:"").join("");
+  const w={};o.forEach(t=>{const k=t.owner||"No owner";w[k]=(w[k]||0)+1});const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...ws.map(x=>x[1]));
+  $("load").innerHTML=ws.length?ws.map(([k,n])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${n/mx*100}%;${k==="No owner"?"background:var(--amber)":""}"></i><em>${n}</em></div>`).join(""):`<div class="empty">No open tasks</div>`;
+}
+
+function boardList(){
+  const q=$("q").value.trim().toLowerCase(),fp=$("fProj").value,fo=$("fOwner").value;
+  return S.tasks.filter(t=>(!q||t.title.toLowerCase().includes(q)||(t.notes||"").toLowerCase().includes(q))&&(!fp||t.projectId===fp)&&(!fo||(fo==="__none"?!t.owner:t.owner===fo))&&(!boardFilter||boardFilter.fn(t)));
+}
+function card(t){
+  const dc=t.status==="Done"?"":dueCls(t.d);
+  return `<button class="card" draggable="true" data-id="${esc(t.id)}"><div class="t">${esc(t.title)}</div><div class="meta">
+  ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
+  ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
+  ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
+  ${t.d?`<span class="due ${dc}">${esc(t.status==="Done"?fmt(t.d):dueTxt(t.d))}</span>`:t.status!=="Done"?`<span class="miss">No date</span>`:""}</div></button>`;
+}
+function renderBoard(){
+  const v=boardList(),rank=t=>[t.d?t.d.getTime():9e15,{High:0,Medium:1,Low:2}[t.priority]??3];
+  $("fChip").hidden=!boardFilter;if(boardFilter)$("fChipT").textContent=boardFilter.label;
+  $("board").innerHTML=STATUSES.map(s=>{let l=v.filter(t=>t.status===s).sort((a,b)=>{const x=rank(a),y=rank(b);return x[0]-y[0]||x[1]-y[1]});
+    const n=l.length,more=s==="Done"&&n>10?n-10:0;if(more)l=l.slice(0,10);
+    return `<div class="col" data-s="${s}"><div class="colh">${s}<span>${n}</span></div>${l.length?l.map(card).join(""):`<div class="empty">Nothing here</div>`}${more?`<div class="empty">+${more} more done</div>`:""}</div>`}).join("");
+}
+function renderProjects(){
+  const areas=[...new Set(S.projects.map(p=>p.area).filter(Boolean))].sort();
+  $("areaf").innerHTML=[["","All areas"],...areas.map(a=>[a,a])].map(([v,l])=>`<button data-area="${esc(v)}" aria-pressed="${areaSel===v}">${esc(l)}</button>`).join("");
+  const ps=S.projects.filter(p=>!areaSel||p.area===areaSel).sort((a,b)=>STAGES.indexOf(b.stage)-STAGES.indexOf(a.stage));
+  $("pgrid").innerHTML=ps.length?ps.map(p=>{const ts=S.tasks.filter(t=>t.projectId===p.id),done=ts.filter(t=>t.status==="Done").length,op=ts.filter(t=>t.status!=="Done");
+    const pct=ts.length?Math.round(done/ts.length*100):0;
+    return `<article class="pcard" style="--c:${areaC(p)}"><div class="ptag"><span>${esc(p.stage)}</span>${p.area?`<span style="color:${areaC(p)}">${esc(p.area)}</span>`:""}</div>
+    <h3>${esc(p.name)}</h3>
+    <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
+    <ul class="list">${op.slice(0,4).map(t=>`<li data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><span class="due ${dueCls(t.d)}">${t.status==="Blocked"?"Blocked":esc(dueTxt(t.d))}</span></li>`).join("")||`<li class="mute" style="cursor:default">No open tasks</li>`}${op.length>4?`<li class="mute" data-proj="${esc(p.id)}">+${op.length-4} more on the board</li>`:""}</ul>
+    ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
+    <button class="add" data-addp="${esc(p.id)}">+ Add task</button></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
+}
+function renderTimeline(o){
+  const T=day0(),dow=(T.getDay()+1)%7,wk0=addD(T,-dow); // weeks start Saturday
+  const groups=[{k:"late",h:"Overdue",s:"",l:o.filter(t=>t.d&&t.d<T)}];
+  for(let i=0;i<6;i++){const a=addD(wk0,i*7),b=addD(a,6);groups.push({k:"w",h:i===0?"This week":i===1?"Next week":"Week of "+a.toLocaleDateString(undefined,{day:"numeric",month:"short"}),s:a.toLocaleDateString(undefined,{day:"numeric",month:"short"})+" – "+b.toLocaleDateString(undefined,{day:"numeric",month:"short"}),l:o.filter(t=>t.d&&t.d>=(i===0?T:a)&&t.d<=b)})}
+  const last=addD(wk0,41);groups.push({k:"w",h:"Later",s:"",l:o.filter(t=>t.d&&t.d>last)},{k:"w",h:"No due date",s:"Add a date so reminders can help",l:o.filter(t=>!t.d)});
+  $("tl").innerHTML=groups.filter(g=>g.l.length||g.h==="This week").map(g=>`<div class="wk ${g.k==="late"?"late":""}"><h3>${esc(g.h)} · ${g.l.length}<small>${esc(g.s)}</small></h3><div>${g.l.sort((a,b)=>(a.d||0)-(b.d||0)).map(t=>`<div class="trow" data-id="${esc(t.id)}" style="--c:${areaC(t.p)}"><span class="d">${t.d?esc(t.d.toLocaleDateString(undefined,{weekday:"short",day:"numeric"})):"—"}</span><span><span class="lt">${esc(t.title)}</span><br><span class="small mute">${esc(t.p?t.p.name:"No project")}${t.status!=="To Do"?" · "+esc(t.status):""}</span></span><span class="o small mute">${esc(t.owner||"no owner")}</span></div>`).join("")||`<div class="empty">Nothing due.</div>`}</div></div>`).join("");
+}
+function renderMine(mine){
+  if(!S.me)return;const T=day0(),W=addD(T,7);
+  $("mineIntro").textContent=`Tasks owned by ${S.me.name}. Tick one off when it's done.`;
+  const g=[mine.filter(t=>t.d&&t.d<=T),mine.filter(t=>t.d&&t.d>T&&t.d<=W),mine.filter(t=>!t.d||t.d>W)];
+  const row=t=>`<div class="tick"><input type="checkbox" data-done="${esc(t.id)}" aria-label="Mark done"><div class="b" data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><br><span class="small mute">${esc(t.p?t.p.name:"No project")}</span> <span class="due ${dueCls(t.d)}">${t.d?esc(dueTxt(t.d)):""}</span>${t.status==="Blocked"?` <span class="due late">Blocked</span>`:""}</div></div>`;
+  g.forEach((l,i)=>{$("m"+(i+1)).innerHTML=l.map(row).join("")||`<div class="empty">${i===0?"Nothing due today. Nice.":"Nothing here."}</div>`;$("cm"+(i+1)).textContent=l.length});
+}
+
+// tabs
+function go(t,push=true){tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest(".tab");if(b)go(b.dataset.tab)});
+$("tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...document.querySelectorAll(".tab")],i=bs.findIndex(b=>b.dataset.tab===tab),n=bs[(i+(e.key==="ArrowRight"?1:-1)+bs.length)%bs.length];go(n.dataset.tab);n.focus()});
+addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(document.getElementById("v-"+h))go(h,false)});
+document.querySelectorAll(".kpi").forEach(b=>b.addEventListener("click",()=>{const f=b.dataset.f;boardFilter=f?{label:"Status: "+f,fn:t=>t.status===f}:null;renderBoard();go(b.dataset.go)}));
+$("btnFix").addEventListener("click",()=>{boardFilter={label:"Missing owner or date",fn:t=>t.status!=="Done"&&(!t.owner||!t.d)};renderBoard();go("board")});
+$("fChipX").addEventListener("click",()=>{boardFilter=null;renderBoard()});
+["q","fProj","fOwner"].forEach(id=>$(id).addEventListener("input",renderBoard));
+$("areaf").addEventListener("click",e=>{const b=e.target.closest("[data-area]");if(b){areaSel=b.dataset.area;renderProjects()}});
+
+// toast + undo
+let undoFn=null,tm=null;
+function toast(t,u){$("toastT").textContent=t;$("toastU").style.display=u?"":"none";undoFn=u;$("toast").style.display="flex";clearTimeout(tm);tm=setTimeout(()=>$("toast").style.display="none",7000)}
+$("toastU").addEventListener("click",()=>{$("toast").style.display="none";undoFn&&undoFn()});
+
+async function patch(id,changes,label){
+  const t=S.tasks.find(x=>x.id===id);if(!t)return;const prev={};Object.keys(changes).forEach(k=>prev[k]=t[k]);
+  Object.assign(t,changes);t.d=pday(t.due);t.p=P[t.projectId]||null;render();
+  try{await api("tasks/"+id,{method:"PATCH",body:changes});if(label)toast(label,()=>patch(id,prev,"Undone"))}
+  catch(e){Object.assign(t,prev);t.d=pday(t.due);t.p=P[t.projectId]||null;render();toast("Not saved: "+e.message)}
+}
+
+// drag & drop
+let dragId=null;
+$("board").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId)});
+$("board").addEventListener("dragend",()=>{document.querySelectorAll(".dragging,.over").forEach(x=>x.classList.remove("dragging","over"))});
+$("board").addEventListener("dragover",e=>{const c=e.target.closest(".col");if(!c)return;e.preventDefault();document.querySelectorAll(".col.over").forEach(x=>x!==c&&x.classList.remove("over"));c.classList.add("over")});
+$("board").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c||!dragId)return;e.preventDefault();c.classList.remove("over");const id=dragId;dragId=null;patch(id,{status:c.dataset.s},"Moved to "+c.dataset.s)});
+
+// open edit from anywhere
+document.addEventListener("click",e=>{
+  if(e.target.closest("dialog"))return;
+  const a=e.target.closest("[data-addp]");if(a){openDlg(null,{projectId:a.dataset.addp});return}
+  const pj=e.target.closest("[data-proj]");if(pj){$("fProj").value=pj.dataset.proj;boardFilter=null;renderBoard();go("board");return}
+  const el=e.target.closest("[data-id]");if(el&&!e.target.matches("input"))openDlg(el.dataset.id);
+});
+document.addEventListener("change",e=>{const id=e.target.dataset&&e.target.dataset.done;if(id&&e.target.checked)patch(id,{status:"Done"},"Marked done ✓")});
+
+// dialog
+let editing=null;
+function openDlg(id,pre={}){
+  const t=id?S.tasks.find(x=>x.id===id):null;editing=t;
+  if(id&&!t)return;
+  const ctxProj=pre.projectId||(tab==="board"&&$("fProj").value)||"";
+  const v=t||{title:"",status:"To Do",priority:"",owner:S.me?S.me.name:"",due:iso(nextThu()),notes:"",projectId:ctxProj};
+  $("dlgT").textContent=t?"Edit task":"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";
+  if(v.owner&&![...$("xO").options].some(o=>o.value===v.owner))$("xO").insertAdjacentHTML("beforeend",`<option>${esc(v.owner)}</option>`);
+  $("xO").value=v.owner||"";$("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
+  $("btnDel").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
+  $("more").open=!!t;
+  $("defaults").textContent=t?"":`Will be saved as: ${v.owner||"no owner"} · due ${fmt(nextThu())}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
+  $("dlg").showModal();$("xT").focus();
+}
+$("btnAdd").addEventListener("click",()=>openDlg(null));
+$("btnCancel").addEventListener("click",()=>$("dlg").close());
+$("frm").addEventListener("submit",async e=>{
+  e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owner:$("xO").value,due:$("xD").value,notes:$("xN").value};
+  if(!b.title){$("xMsg").textContent="Give the task a name.";return}
+  $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
+  try{
+    if(editing){const ch={};Object.keys(b).forEach(k=>{if((editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
+    else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
+  }catch(err){$("xMsg").textContent="Not saved: "+err.message}
+  finally{$("btnSave").disabled=false}
+});
+$("btnDel").addEventListener("click",async()=>{
+  const t=editing;if(!t)return;$("dlg").close();S.tasks=S.tasks.filter(x=>x!==t);render();
+  try{await api("tasks/"+t.id,{method:"DELETE"});toast("Task deleted",async()=>{try{await api("tasks/"+t.id+"/restore",{method:"POST"});S.tasks.push(t);render()}catch(e){toast("Couldn't restore — it's in Notion's trash")}})}
+  catch(e){S.tasks.push(t);render();toast("Not deleted: "+e.message)}
+});
+$("btnRefresh").addEventListener("click",load);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+
+let start=location.hash.slice(1);try{start=start||localStorage.getItem("icwb-tab")||""}catch(e){}
+go(document.getElementById("v-"+start)?start:"overview",false);
+render();load();setInterval(()=>{if(!document.hidden)load()},120000);
+}
+</script>
+</body>
+</html>
