@@ -1,0 +1,11 @@
+{
+  "name": "ic-work-board",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "vars": {
+    "TASKS_DS": "431deac2-2315-8142-8aed-000b24efbf6b",
+    "PROJECTS_DS": "42fdeac2-2315-81a4-86be-000bb7516970"
+  },
+  "keep_vars": true
+}
