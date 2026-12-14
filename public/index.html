@@ -239,6 +239,8 @@ dialog::backdrop{background:rgba(4,15,30,.72)}
 @media(max-width:420px){.row2{grid-template-columns:minmax(0,1fr)}}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}.acts .sp{margin-right:auto}
 .msg{font-size:14px;min-height:20px;color:var(--amber)}
+.ownbox{display:flex;flex-wrap:wrap;gap:6px}.ownbox label{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;color:var(--ink);cursor:pointer;min-height:40px}
+.ownbox input{width:18px;height:18px;min-height:auto;accent-color:var(--sky)}.ownbox label:has(input:checked){background:rgba(143,211,255,.16);border-color:var(--sky)}
 details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#fff;color:#0a2540;border-radius:12px;padding:10px 10px 10px 16px;display:none;gap:12px;align-items:center;z-index:10;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:92vw}
 .toast button{min-height:36px;background:#0a2540;color:#fff;border:0}
@@ -255,7 +257,7 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
       <div class="f"><label for="xR">Priority</label><select id="xR"><option value="">None</option><option>High</option><option>Medium</option><option>Low</option></select></div>
     </div>
     <div class="row2">
-      <div class="f"><label for="xO">Owner</label><select id="xO"></select></div>
+      <div class="f"><label>Owners</label><div id="xO" class="ownbox" role="group" aria-label="Owners"></div></div>
       <div class="f"><label for="xD">Due</label><input id="xD" type="date"></div>
     </div>
     <div class="f"><label for="xN">Notes</label><textarea id="xN" maxlength="1900"></textarea></div>
@@ -310,14 +312,14 @@ async function load(){
   live("","Loading…");
   try{
     const d=await api("data");S=d;P=Object.fromEntries(d.projects.map(p=>[p.id,p]));
-    S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});
+    S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
     fillSelects();render();loadNews();
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
-    if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
+    if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
   }
 }
 const open=()=>S.tasks.filter(t=>t.status!=="Done");
@@ -325,18 +327,18 @@ function dueCls(d){if(!d)return"";const n=(d-day0())/864e5;return n<0?"late":n<=
 function dueTxt(d){if(!d)return"";const n=Math.round((d-day0())/864e5);return n<0?(-n)+"d late":n===0?"Today":n===1?"Tomorrow":fmt(d)}
 
 function fillSelects(){
-  const owners=[...new Set(S.team.concat(S.tasks.map(t=>t.owner)).filter(Boolean))];
+  const owners=[...new Set(S.team.concat(...S.tasks.map(t=>t.owners||[])).filter(Boolean))];window._owners=owners;
   const keep=(id,html)=>{const v=$(id).value;$(id).innerHTML=html;if([...$(id).options].some(o=>o.value===v))$(id).value=v};
   keep("fProj",`<option value="">All projects</option>`+S.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(""));
   keep("fOwner",`<option value="">Everyone</option>`+owners.map(o=>`<option>${esc(o)}</option>`).join("")+`<option value="__none">No owner</option>`);
   $("xP").innerHTML=`<option value="">No project</option>`+S.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
-  $("xO").innerHTML=`<option value="">No owner</option>`+owners.map(o=>`<option>${esc(o)}</option>`).join("");
+
 }
 
 function render(){
   const T=day0(),W=addD(T,7),o=open();
   const late=o.filter(t=>t.d&&t.d<T),week=o.filter(t=>t.d&&t.d>=T&&t.d<=W),blk=o.filter(t=>t.status==="Blocked");
-  const mine=o.filter(t=>S.me&&t.owner===S.me.name);
+  const mine=o.filter(t=>S.me&&(t.owners||[]).includes(S.me.name));
   $("nBoard").textContent=o.length;$("nProj").textContent=S.projects.length;$("nMine").textContent=mine.length;
   $("nLate").hidden=!late.length;$("nLate").textContent=late.length;
   $("headline").textContent=o.length?`${o.length} open tasks${late.length?` · ${late.length} overdue`:""}${blk.length?` · ${blk.length} blocked`:""}`:"Innovation Center work board";
@@ -354,13 +356,13 @@ function renderOverview(o,late,week,blk){
   const counts=STAGES.map(s=>S.projects.filter(p=>p.stage===s).length),tot=counts.reduce((a,b)=>a+b,0)||1;
   $("stagebar").innerHTML=counts.map((n,i)=>n?`<i style="flex:${n};background:${STAGE_C[i]}" title="${esc(STAGES[i])}: ${n}"></i>`:"").join("");
   $("stageleg").innerHTML=counts.map((n,i)=>n?`<span style="--c:${STAGE_C[i]}">${esc(STAGES[i])} ${n}</span>`:"").join("");
-  const w={};o.forEach(t=>{const k=t.owner||"No owner";w[k]=(w[k]||0)+1});const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...ws.map(x=>x[1]));
+  const w={};o.forEach(t=>{const ks=(t.owners&&t.owners.length)?t.owners:["No owner"];ks.forEach(k=>{w[k]=(w[k]||0)+1})});const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...ws.map(x=>x[1]));
   $("load").innerHTML=ws.length?ws.map(([k,n])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${n/mx*100}%;${k==="No owner"?"background:var(--amber)":""}"></i><em>${n}</em></div>`).join(""):`<div class="empty">No open tasks</div>`;
 }
 
 function boardList(){
   const q=$("q").value.trim().toLowerCase(),fp=$("fProj").value,fo=$("fOwner").value;
-  return S.tasks.filter(t=>(!q||t.title.toLowerCase().includes(q)||(t.notes||"").toLowerCase().includes(q))&&(!fp||t.projectId===fp)&&(!fo||(fo==="__none"?!t.owner:t.owner===fo))&&(!boardFilter||boardFilter.fn(t)));
+  return S.tasks.filter(t=>(!q||t.title.toLowerCase().includes(q)||(t.notes||"").toLowerCase().includes(q))&&(!fp||t.projectId===fp)&&(!fo||(fo==="__none"?!(t.owners||[]).length:(t.owners||[]).includes(fo)))&&(!boardFilter||boardFilter.fn(t)));
 }
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
@@ -435,9 +437,9 @@ $("toastU").addEventListener("click",()=>{$("toast").style.display="none";undoFn
 
 async function patch(id,changes,label){
   const t=S.tasks.find(x=>x.id===id);if(!t)return;const prev={};Object.keys(changes).forEach(k=>prev[k]=t[k]);
-  Object.assign(t,changes);t.d=pday(t.due);t.p=P[t.projectId]||null;render();
+  Object.assign(t,changes);t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;render();
   try{await api("tasks/"+id,{method:"PATCH",body:changes});if(label)toast(label,()=>patch(id,prev,"Undone"))}
-  catch(e){Object.assign(t,prev);t.d=pday(t.due);t.p=P[t.projectId]||null;render();toast("Not saved: "+e.message)}
+  catch(e){Object.assign(t,prev);t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;render();toast("Not saved: "+e.message)}
 }
 
 // drag & drop
@@ -463,24 +465,25 @@ function openDlg(id,pre={}){
   const t=id?S.tasks.find(x=>x.id===id):null;editing=t;
   if(id&&!t)return;
   const ctxProj=pre.projectId||(tab==="board"&&$("fProj").value)||"";
-  const v=t||{title:"",status:"To Do",priority:"",owner:S.me?S.me.name:"",due:iso(nextThu()),notes:"",projectId:ctxProj};
+  const v=t||{title:"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:iso(nextThu()),notes:"",projectId:ctxProj};
+  const ol=[...new Set((window._owners||[]).concat(v.owners||[]))];
+  $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}>${esc(o)}</label>`).join("")||`<span class="small mute">No team names yet</span>`;
   $("dlgT").textContent=t?"Edit task":"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";
-  if(v.owner&&![...$("xO").options].some(o=>o.value===v.owner))$("xO").insertAdjacentHTML("beforeend",`<option>${esc(v.owner)}</option>`);
-  $("xO").value=v.owner||"";$("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
+  $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
   $("btnDel").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
   $("more").open=!!t;
-  $("defaults").textContent=t?"":`Will be saved as: ${v.owner||"no owner"} · due ${fmt(nextThu())}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
+  $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(nextThu())}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
 }
 $("btnAdd").addEventListener("click",()=>openDlg(null));
 $("btnCancel").addEventListener("click",()=>$("dlg").close());
 $("frm").addEventListener("submit",async e=>{
-  e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owner:$("xO").value,due:$("xD").value,notes:$("xN").value};
+  e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owners:[...$("xO").querySelectorAll("input:checked")].map(i=>i.value),due:$("xD").value,notes:$("xN").value};
   if(!b.title){$("xMsg").textContent="Give the task a name.";return}
   $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
   try{
-    if(editing){const ch={};Object.keys(b).forEach(k=>{if((editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
-    else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
+    if(editing){const ch={};Object.keys(b).forEach(k=>{if(k==="owners"?(editing.owners||[]).join("|")!==b.owners.join("|"):(editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
+    else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
   }catch(err){$("xMsg").textContent="Not saved: "+err.message}
   finally{$("btnSave").disabled=false}
 });

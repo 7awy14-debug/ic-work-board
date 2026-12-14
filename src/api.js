@@ -106,7 +106,7 @@ function toTask(pg) {
     title: text(p.Task) || "Untitled",
     status: sel(p.Status) || "To Do",
     priority: sel(p.Priority),
-    owner: sel(p.Owner),
+    owners: p.Owner && p.Owner.multi_select ? p.Owner.multi_select.map((o) => o.name) : p.Owner && p.Owner.select ? [p.Owner.select.name] : [],
     due: p.Due && p.Due.date ? p.Due.date.start.slice(0, 10) : "",
     notes: text(p.Notes),
     projectId: p.Project && p.Project.relation && p.Project.relation[0] ? p.Project.relation[0].id : "",
@@ -182,9 +182,10 @@ function toProps(b, forCreate) {
     if (b.priority && !PRIORITIES.includes(b.priority)) throw Object.assign(new Error("Unknown priority"), { status: 400 });
     props.Priority = { select: b.priority ? { name: b.priority } : null };
   }
-  if (b.owner !== undefined) {
-    const o = String(b.owner || "").replace(/,/g, " ").trim().slice(0, 60);
-    props.Owner = { select: o ? { name: o } : null };
+  if (b.owners !== undefined) {
+    if (!Array.isArray(b.owners)) throw Object.assign(new Error("Owners must be a list"), { status: 400 });
+    const list = [...new Set(b.owners.map((o) => String(o || "").replace(/,/g, " ").trim().slice(0, 60)).filter(Boolean))].slice(0, 10);
+    props.Owner = { multi_select: list.map((name) => ({ name })) };
   }
   if (b.due !== undefined) {
     if (b.due && !/^\d{4}-\d{2}-\d{2}$/.test(b.due)) throw Object.assign(new Error("Bad date"), { status: 400 });
