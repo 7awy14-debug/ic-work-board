@@ -163,7 +163,24 @@ main{padding:28px 0 100px}
 </section>
 
 <style>
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:16px}
+@media(max-width:480px){.pgrid{grid-template-columns:minmax(0,1fr)}}
+.tt{width:100%;border-collapse:collapse;font-size:14px}
+.tt th{font-size:12px;font-weight:500;color:var(--mute);text-align:left;padding:0 6px 6px;border-bottom:1px solid var(--line)}
+.tt th.r,.tt td.r{text-align:right}
+.tt td{padding:8px 6px;border-bottom:1px solid rgba(33,80,127,.55);vertical-align:middle}
+.tt tr:last-child td{border-bottom:0}
+.tt td.ck{width:34px;padding-left:0}.tt td.ck input{width:20px;height:20px;min-height:auto;margin:0;accent-color:var(--ok);cursor:pointer;display:block}
+.tt .nm{cursor:pointer;line-height:1.3}.tt .nm:hover{color:var(--sky)}
+.tt .st{display:inline-block;font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+.tt .st.prog{background:rgba(143,211,255,.16);color:var(--sky)}.tt .st.blk{background:rgba(255,92,138,.18);color:#ffc2d2}
+.tt tr.done .nm{color:var(--mute);text-decoration:line-through}
+.tt td.ow{white-space:nowrap;width:1%}
+.ini{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;color:#0a2540;margin-left:-5px;border:2px solid var(--bg2)}
+.ini:first-child{margin-left:0}.ini.none{background:transparent;border:1px dashed var(--amber);color:var(--amber)}
+.tt td.du{white-space:nowrap;width:1%;font-size:13px;color:var(--mute)}
+.tt td.du.late{color:var(--pink);font-weight:600}.tt td.du.soon{color:var(--amber)}
+.tt .rp{color:#d9c8ff;font-size:12px;margin-left:4px}
 .pcard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;border-top:5px solid var(--c);display:flex;flex-direction:column;gap:10px}
 .pcard h3{margin:0;font-size:18px;line-height:1.25}
 .ptag{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.ptag span{border-radius:999px;padding:1px 9px;background:rgba(255,255,255,.07)}
@@ -391,9 +408,25 @@ function renderProjects(){
     return `<article class="pcard" style="--c:${areaC(p)}"><div class="ptag"><span>${esc(p.stage)}</span>${p.area?`<span style="color:${areaC(p)}">${esc(p.area)}</span>`:""}</div>
     <h3>${esc(p.name)}</h3>
     <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
-    <ul class="list">${op.slice(0,4).map(t=>`<li data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><span class="due ${dueCls(t.d)}">${t.status==="Blocked"?"Blocked":esc(dueTxt(t.d))}</span></li>`).join("")||`<li class="mute" style="cursor:default">No open tasks</li>`}${op.length>4?`<li class="mute" data-proj="${esc(p.id)}">+${op.length-4} more on the board</li>`:""}</ul>
+    ${taskTable(ts)}
     ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${/skill/i.test(p.name+" "+p.area)?`<button class="add" data-addp="${esc(p.id)}" data-kind="Training">+ Training</button><button class="add" data-addp="${esc(p.id)}" data-kind="Reading">+ Reading</button>`:`<button class="add" data-addp="${esc(p.id)}">+ Add task</button>`}<button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
+}
+const OWN_C=["#8fd3ff","#ffd27a","#c7a6ff","#6fe3b4","#ff8fc0","#ffb36b"];
+function ownC(n){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;return OWN_C[h%OWN_C.length]}
+function initials(owners){if(!owners||!owners.length)return`<span class="ini none" title="No owner">?</span>`;
+  const sh=owners.slice(0,3).map(n=>`<span class="ini" style="background:${ownC(n)}" title="${esc(n)}">${esc(n.trim().slice(0,1).toUpperCase())}</span>`).join("");
+  return sh+(owners.length>3?`<span class="ini" style="background:#a9c1dc" title="${esc(owners.slice(3).join(", "))}">+${owners.length-3}</span>`:"")}
+function taskTable(ts){
+  if(!ts.length)return`<div class="empty">No tasks yet.</div>`;
+  const rk=t=>[t.status==="Done"?1:0,t.d?t.d.getTime():9e15];
+  const rows=ts.slice().sort((a,b)=>{const x=rk(a),y=rk(b);return x[0]-y[0]||x[1]-y[1]}).map(t=>{
+    const done=t.status==="Done",dc=done?"":dueCls(t.d);
+    const st=t.status==="In Progress"?`<span class="st prog">In progress</span>`:t.status==="Blocked"?`<span class="st blk">Blocked</span>`:"";
+    return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""} aria-label="Mark ${esc(t.title)} done"></td>
+      <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}</td>
+      <td class="ow">${initials(t.owners)}</td><td class="du r ${dc}">${t.d?esc(done?fmt(t.d):dueTxt(t.d)):"—"}</td></tr>`}).join("");
+  return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function renderTimeline(o){
   const T=day0(),dow=(T.getDay()+1)%7,wk0=addD(T,-dow); // weeks start Saturday
@@ -463,7 +496,7 @@ document.addEventListener("click",e=>{
   const pj=e.target.closest("[data-proj]");if(pj){$("fProj").value=pj.dataset.proj;boardFilter=null;renderBoard();go("board");return}
   const el=e.target.closest("[data-id]");if(el&&!e.target.matches("input"))openDlg(el.dataset.id);
 });
-document.addEventListener("change",e=>{const id=e.target.dataset&&e.target.dataset.done;if(id&&e.target.checked)patch(id,{status:"Done"},"Marked done ✓")});
+document.addEventListener("change",e=>{const id=e.target.dataset&&e.target.dataset.done;if(!id)return;if(e.target.checked)patch(id,{status:"Done"},"Marked done ✓");else patch(id,{status:"To Do"},"Moved back to To Do")});
 
 // dialog
 let editing=null;
