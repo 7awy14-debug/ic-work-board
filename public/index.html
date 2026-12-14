@@ -90,6 +90,7 @@ main{padding:28px 0 100px}
   <button class="tab" role="tab" data-tab="timeline">Timeline <span class="n warn" id="nLate" hidden>0</span></button>
   <button class="tab" role="tab" data-tab="mine">My tasks <span class="n" id="nMine">0</span></button>
   <button class="tab" role="tab" data-tab="news">News <span class="n" id="nNews" hidden>0</span></button>
+  <button class="tab" role="tab" data-tab="admin" id="tabAdmin" hidden>Admin</button>
 </div></div></nav>
 
 <main class="wrap">
@@ -148,6 +149,7 @@ main{padding:28px 0 100px}
 .pchip{border-radius:999px;padding:1px 9px;background:rgba(143,211,255,.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pr{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .miss{color:var(--amber)}
+.card.ro{cursor:pointer;opacity:.82}.lock{font-size:12px;opacity:.8}
 .card .desc{font-size:13px;color:var(--mute);line-height:1.4;margin:-2px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rep{border-radius:999px;padding:1px 8px;background:rgba(199,166,255,.16);color:#d9c8ff;white-space:nowrap}
 </style>
@@ -241,6 +243,31 @@ main{padding:28px 0 100px}
 .ncard a{color:var(--sky);font-size:14px;margin-top:auto}
 .nh{font-size:15px;color:var(--mute);font-weight:600;margin:6px 0 0}
 </style>
+<style>
+.adm{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:22px;align-items:start}
+@media(max-width:960px){.adm{grid-template-columns:minmax(0,1fr)}}
+.wl{width:100%;border-collapse:collapse;font-size:15px}
+.wl th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:0 8px 8px;border-bottom:1px solid var(--line)}
+.wl th:first-child,.wl td:first-child{text-align:left}
+.wl td{padding:12px 8px;border-bottom:1px solid rgba(33,80,127,.55);text-align:right;font-variant-numeric:tabular-nums}
+.wl tr.cl{cursor:pointer}.wl tr.cl:hover td{background:rgba(143,211,255,.06)}
+.wl .late{color:var(--pink);font-weight:600}.wl .soon{color:var(--amber)}.wl .zero{color:var(--mute)}
+.whoc{display:inline-flex;gap:8px;align-items:center}
+.act{list-style:none;margin:0;padding:0;max-height:620px;overflow:auto}
+.act li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.act li:first-child{border-top:0}
+.act .a{font-size:15px}.act .dt{font-size:13px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
+.act .tm{font-size:12px;color:var(--mute)}
+.kd{font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;background:rgba(255,255,255,.08);color:var(--mute)}
+.kd.del{background:rgba(255,92,138,.18);color:#ffc2d2}.kd.add{background:rgba(111,227,180,.15);color:#bdf3dc}
+</style>
+<section class="view" id="v-admin" role="tabpanel">
+  <div class="adm">
+    <div class="panel"><h2>Team workload</h2><table class="wl" id="wl"></table><p class="small mute" style="margin:12px 0 0">Click a person to see their tasks on the Board. Shared tasks count for every owner.</p></div>
+    <div class="panel"><h2 style="display:flex;justify-content:space-between;align-items:center">Activity <button class="ghost" id="actRefresh" style="min-height:36px;font-size:14px">Refresh</button></h2><ul class="act" id="act"></ul><p class="small mute" style="margin:12px 0 0">Every change made on the board in the last 30 days. Changes made directly in Notion aren’t listed.</p></div>
+  </div>
+</section>
+
 <section class="view" id="v-news" role="tabpanel">
   <div class="seg" role="group" aria-label="News section"><button data-ns="Innovation & Research" aria-pressed="true">Innovation &amp; research</button><button data-ns="Economy & Finance" aria-pressed="false">Economy &amp; finance</button></div>
   <p class="small mute" id="newsNote" style="margin:4px 0 0">New stories are added every morning around 8:30. Summaries are written by Claude from public sources: open the source before acting on anything.</p>
@@ -336,7 +363,7 @@ async function load(){
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
-    fillSelects();render();loadNews();
+    fillSelects();render();loadNews();loadActivity();
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
     if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
@@ -362,7 +389,7 @@ function render(){
   $("nBoard").textContent=o.length;$("nProj").textContent=S.projects.length;$("nMine").textContent=mine.length;
   $("nLate").hidden=!late.length;$("nLate").textContent=late.length;
   $("headline").textContent=o.length?`${o.length} open tasks${late.length?` · ${late.length} overdue`:""}${blk.length?` · ${blk.length} blocked`:""}`:"Innovation Center work board";
-  renderOverview(o,late,week,blk);renderBoard();renderProjects();renderTimeline(o);renderMine(mine);
+  renderOverview(o,late,week,blk);renderBoard();renderProjects();renderTimeline(o);renderMine(mine);renderAdmin();
 }
 
 function renderOverview(o,late,week,blk){
@@ -386,7 +413,7 @@ function boardList(){
 }
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
-  return `<button class="card" draggable="true" data-id="${esc(t.id)}"><div class="t">${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
+  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
   ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
   ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
   ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
@@ -423,7 +450,7 @@ function taskTable(ts){
   const rows=ts.slice().sort((a,b)=>{const x=rk(a),y=rk(b);return x[0]-y[0]||x[1]-y[1]}).map(t=>{
     const done=t.status==="Done",dc=done?"":dueCls(t.d);
     const st=t.status==="In Progress"?`<span class="st ip">In progress</span>`:t.status==="Blocked"?`<span class="st bk">Blocked</span>`:"";
-    return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""} aria-label="Mark ${esc(t.title)} done"></td>
+    return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""}${t.canEdit===false?` disabled title="Only the owners or Mostafa can change this"`:""} aria-label="Mark ${esc(t.title)} done"></td>
       <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}</td>
       <td class="ow">${initials(t.owners)}</td><td class="du r ${dc}">${t.d?esc(done?fmt(t.d):dueTxt(t.d)):"—"}</td></tr>`}).join("");
   return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -483,7 +510,7 @@ async function patch(id,changes,label){
 
 // drag & drop
 let dragId=null;
-$("board").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId)});
+$("board").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(!c)return;if(c.classList.contains("ro")){e.preventDefault();toast("View only: you're not an owner of this task");return}dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId)});
 $("board").addEventListener("dragend",()=>{document.querySelectorAll(".dragging,.over").forEach(x=>x.classList.remove("dragging","over"))});
 $("board").addEventListener("dragover",e=>{const c=e.target.closest(".col");if(!c)return;e.preventDefault();document.querySelectorAll(".col.over").forEach(x=>x!==c&&x.classList.remove("over"));c.classList.add("over")});
 $("board").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c||!dragId)return;e.preventDefault();c.classList.remove("over");const id=dragId;dragId=null;patch(id,{status:c.dataset.s},"Moved to "+c.dataset.s)});
@@ -506,11 +533,13 @@ function openDlg(id,pre={}){
   const ctxProj=pre.projectId||(tab==="board"&&$("fProj").value)||"";
   const v=t||{title:pre.title||"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:pre.due||iso(nextThu()),notes:"",projectId:ctxProj,repeat:""};
   const ol=[...new Set((window._owners||[]).concat(v.owners||[]))];
-  $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}>${esc(o)}</label>`).join("")||`<span class="small mute">No team names yet</span>`;
-  $("dlgT").textContent=t?"Edit task":"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
+  const isAdmin=!!(S.me&&S.me.admin),ro=!!(t&&t.canEdit===false);
+  $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}${isAdmin&&!ro?"":" disabled"}>${esc(o)}</label>`).join("")+(isAdmin?"":`<span class="small mute" style="width:100%">Only Mostafa can change owners.</span>`);
+  ["xT","xP","xS","xR","xRp","xD","xN"].forEach(id=>$(id).disabled=ro);$("btnSave").hidden=ro;
+  $("dlgT").textContent=t?(ro?"Task":"Edit task"):"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
-  $("btnDel").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
-  $("more").open=!!t;
+  $("btnDel").hidden=!t||ro;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
+  $("more").open=!!t;if(ro)$("xMsg").textContent="View only: just the owners or Mostafa can change this task.";
   $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(pday(v.due))}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
 }
@@ -522,7 +551,7 @@ $("frm").addEventListener("submit",async e=>{
   $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
   try{
     if(editing){const ch={};Object.keys(b).forEach(k=>{if(k==="owners"?(editing.owners||[]).join("|")!==b.owners.join("|"):(editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
-    else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
+    else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.canEdit=true;t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
   }catch(err){$("xMsg").textContent="Not saved: "+err.message}
   finally{$("btnSave").disabled=false}
 });
@@ -531,6 +560,26 @@ $("btnDel").addEventListener("click",async()=>{
   try{await api("tasks/"+t.id,{method:"DELETE"});toast("Task deleted",async()=>{try{await api("tasks/"+t.id+"/restore",{method:"POST"});S.tasks.push(t);render()}catch(e){toast("Couldn't restore — it's in Notion's trash")}})}
   catch(e){S.tasks.push(t);render();toast("Not deleted: "+e.message)}
 });
+// admin
+let ACT=null;
+async function loadActivity(){if(!S.me||!S.me.admin)return;try{const d=await api("activity");ACT=d.activity||[];renderAdmin()}catch(e){$("act").innerHTML=`<li class="mute">Couldn't load activity: ${esc(e.message)}</li>`}}
+function ago(s){const m=Math.round((Date.now()-new Date(s))/6e4);if(m<1)return"just now";if(m<60)return m+" min ago";const hh=Math.round(m/60);if(hh<24)return hh+" h ago";const d=Math.round(hh/24);return d===1?"yesterday":d+" days ago"}
+function renderAdmin(){
+  const isA=!!(S.me&&S.me.admin);$("tabAdmin").hidden=!isA;if(!isA){if(tab==="admin")go("overview");return}
+  const T=day0(),W=addD(T,7),people=[...new Set(S.team.concat(...S.tasks.map(t=>t.owners||[])))];
+  const rows=people.map(n=>{const ts=S.tasks.filter(t=>(t.owners||[]).includes(n)),op=ts.filter(t=>t.status!=="Done");
+    return {n,open:op.length,late:op.filter(t=>t.d&&t.d<T).length,soon:op.filter(t=>t.d&&t.d>=T&&t.d<=W).length,blk:op.filter(t=>t.status==="Blocked").length,done:ts.filter(t=>t.status==="Done").length}});
+  const un=S.tasks.filter(t=>t.status!=="Done"&&!(t.owners||[]).length).length;
+  const c=(v,cls)=>`<td class="${v?cls:"zero"}">${v}</td>`;
+  $("wl").innerHTML=`<thead><tr><th>Person</th><th>Open</th><th>Overdue</th><th>Due in 7 days</th><th>Blocked</th><th>Done</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr class="cl" data-person="${esc(r.n)}"><td><span class="whoc">${initials([r.n])}${esc(r.n)}</span></td>${c(r.open,"")}${c(r.late,"late")}${c(r.soon,"soon")}${c(r.blk,"late")}${c(r.done,"")}</tr>`).join("")+
+    (un?`<tr class="cl" data-person="__none"><td><span class="whoc">${initials([])}No owner</span></td><td>${un}</td><td></td><td></td><td></td><td></td></tr>`:"")+`</tbody>`;
+  if(ACT===null){$("act").innerHTML=`<li class="mute">Loading…</li>`;return}
+  $("act").innerHTML=ACT.length?ACT.map(a=>`<li>${initials(a.who?[a.who]:[])}<div><div class="a">${esc(a.action)}<span class="kd ${/deleted/.test(a.kind)?"del":/added/.test(a.kind)?"add":""}">${esc(a.kind)}</span></div>${a.details?`<div class="dt">${esc(a.details)}</div>`:""}<div class="tm">${esc(a.who||"")} · ${esc(ago(a.when))}</div></div></li>`).join(""):`<li class="mute">No changes yet. Everything edited on the board from now on shows up here.</li>`;
+}
+$("wl").addEventListener("click",e=>{const r=e.target.closest("[data-person]");if(!r)return;$("fOwner").value=r.dataset.person;$("fProj").value="";boardFilter=null;renderBoard();go("board")});
+$("actRefresh").addEventListener("click",()=>{ACT=null;renderAdmin();loadActivity()});
+
 // news
 let NEWS=null,newsSec="Innovation & Research",newsLoading=false;
 async function loadNews(){

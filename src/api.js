@@ -8,9 +8,10 @@ const NOTION_VERSION = "2025-09-03";
 
 // Team list. name = how they show as "Owner" in Notion.
 // secret = the name of the Cloudflare secret that holds their password.
+// admin: true = can edit every task, change owners, and see the Admin tab.
 // To add someone: add a line here, then add their password secret in Cloudflare.
 const TEAM = {
-  "mostafa.ibrahim@karmsolar.com": { name: "Mostafa", secret: "PW_MOSTAFA" },
+  "mostafa.ibrahim@karmsolar.com": { name: "Mostafa", secret: "PW_MOSTAFA", admin: true },
   "abdullah.hussein@karmsolar.com": { name: "Abdullah", secret: "PW_ABDULLAH" },
   "jana.aly@karmsolar.com": { name: "Jana", secret: "PW_JANA" },
 };
@@ -110,6 +111,7 @@ function toTask(pg) {
     due: p.Due && p.Due.date ? p.Due.date.start.slice(0, 10) : "",
     notes: text(p.Notes),
     repeat: sel(p.Repeat),
+    createdBy: text(p["Created by"]),
     projectId: p.Project && p.Project.relation && p.Project.relation[0] ? p.Project.relation[0].id : "",
     edited: pg.last_edited_time,
   };
@@ -220,7 +222,7 @@ function toProps(b, forCreate) {
   return props;
 }
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest({ request, env, params, waitUntil }) {
   if (!env.NOTION_TOKEN || !env.TASKS_DS || !env.PROJECTS_DS) {
     return json({ error: "Server not set up: add NOTION_TOKEN, TASKS_DS and PROJECTS_DS in Cloudflare." }, 500);
   }
@@ -257,12 +259,33 @@ export async function onRequest({ request, env, params }) {
 
   const email = await readSession(env, request);
   if (!email) return json({ error: "Login required" }, 401);
-  const me = { email, name: TEAM[email].name };
+  const me = { email, name: TEAM[email].name, admin: !!TEAM[email].admin };
+  const later = (p) => { const q = Promise.resolve(p).catch(() => {}); if (waitUntil) waitUntil(q); return q; };
+  const log = (kind, item, action, details) => env.ACTIVITY_DS ? later(notion(env, "/pages", "POST", {
+    parent: { type: "data_source_id", data_source_id: env.ACTIVITY_DS },
+    properties: {
+      Action: { title: [{ text: { content: String(action).slice(0, 200) } }] },
+      Who: { select: { name: me.name } },
+      Kind: { select: { name: kind } },
+      Item: { rich_text: [{ text: { content: String(item || "").slice(0, 300) } }] },
+      Details: { rich_text: details ? [{ text: { content: String(details).slice(0, 1900) } }] : [] },
+    },
+  })) : null;
+  const canEdit = (t) => me.admin || (t.owners || []).includes(me.name) || t.createdBy === me.name;
+  const deny = (msg) => json({ error: msg }, 403);
+  const LABEL = { title: "name", status: "status", priority: "priority", owners: "owners", due: "due", notes: "notes", projectId: "project", repeat: "repeat" };
+  const diff = (before, b) => Object.keys(b).filter((k) => LABEL[k]).map((k) => {
+    const a = k === "owners" ? (before.owners || []).join(", ") : before[k] || "";
+    const z = k === "owners" ? (b.owners || []).join(", ") : b[k] || "";
+    if (a === z) return null;
+    return k === "notes" || k === "projectId" ? `${LABEL[k]} changed` : `${LABEL[k]}: ${a || "—"} → ${z || "—"}`;
+  }).filter(Boolean).join("; ");
 
   try {
     if (route === "data" && method === "GET") {
       const [t, p] = await Promise.all([queryAll(env, env.TASKS_DS), queryAll(env, env.PROJECTS_DS)]);
-      return json({ me, team: Object.values(TEAM).map((m) => m.name), tasks: t.map(toTask), projects: p.map(toProject), at: new Date().toISOString() });
+      const tasks = t.map(toTask).map((x) => ({ ...x, canEdit: canEdit(x) }));
+      return json({ me, team: Object.values(TEAM).map((m) => m.name), tasks, projects: p.map(toProject), at: new Date().toISOString() });
     }
     if (route === "news" && method === "GET") {
       if (!env.NEWS_DS) return json({ news: [] });
@@ -274,57 +297,98 @@ export async function onRequest({ request, env, params }) {
       });
       return json({ news: r.results.map(toNews) });
     }
+    if (route === "activity" && method === "GET") {
+      if (!me.admin) return deny("Only the admin can see the activity log");
+      if (!env.ACTIVITY_DS) return json({ activity: [] });
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const r = await notion(env, `/data_sources/${env.ACTIVITY_DS}/query`, "POST", {
+        page_size: 100,
+        filter: { timestamp: "created_time", created_time: { on_or_after: since } },
+        sorts: [{ timestamp: "created_time", direction: "descending" }],
+      });
+      const activity = r.results.map((pg) => ({ id: pg.id, action: text(pg.properties.Action), who: sel(pg.properties.Who), kind: sel(pg.properties.Kind), item: text(pg.properties.Item), details: text(pg.properties.Details), when: pg.created_time }));
+      return json({ activity });
+    }
     if (route === "tasks" && method === "POST") {
       const b = await request.json();
+      // Members can add tasks, but only for themselves; the admin can assign anyone.
+      if (!me.admin) b.owners = [me.name];
       const props = toProps(b, true);
       if (!props.Status) props.Status = { status: { name: "To Do" } };
+      props["Created by"] = { rich_text: [{ text: { content: me.name } }] };
       const pg = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: props });
-      return json({ task: toTask(pg) }, 201);
+      const task = toTask(pg);
+      log("Task added", task.title, `Added “${task.title}”`, `owners: ${task.owners.join(", ") || "—"}; due: ${task.due || "—"}`);
+      return json({ task: { ...task, canEdit: true } }, 201);
     }
     const m = route.match(/^tasks\/([0-9a-f-]{32,36})$/i);
     if (m && method === "PATCH") {
       const b = await request.json();
+      const before = toTask(await notion(env, "/pages/" + m[1]));
+      if (!canEdit(before)) return deny("You can only edit tasks you own or created. Ask Mostafa.");
+      if (b.owners !== undefined && !me.admin && (b.owners || []).join("|") !== before.owners.join("|")) return deny("Only Mostafa can change who owns a task.");
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
       const task = toTask(pg);
+      const d = diff(before, b);
+      if (d) log("Task edited", task.title, b.status && b.status !== before.status ? `Moved “${task.title}” to ${b.status}` : `Edited “${task.title}”`, d);
       // A repeating task marked Done gets its next copy, with the next due date.
       let next = null;
-      if (b.status === "Done" && task.repeat) {
+      if (b.status === "Done" && before.status !== "Done" && task.repeat) {
         const nd = nextDue(task.due, task.repeat);
         const copy = { title: task.title, status: "To Do", priority: task.priority || "", owners: task.owners, due: nd, notes: task.notes, projectId: task.projectId, repeat: task.repeat };
-        const np = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: toProps(copy, true) });
+        const props = toProps(copy, true);
+        props["Created by"] = { rich_text: [{ text: { content: task.createdBy || me.name } }] };
+        const np = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: props });
         next = toTask(np);
+        next.canEdit = canEdit(next);
+        log("Task added", next.title, `Next “${next.title}” created (repeats ${task.repeat.toLowerCase()})`, `due: ${nd}`);
       }
-      return json({ task, next });
+      return json({ task: { ...task, canEdit: canEdit(task) }, next });
+    }
+    if (m && method === "DELETE") {
+      const before = toTask(await notion(env, "/pages/" + m[1]));
+      if (!canEdit(before)) return deny("You can only delete tasks you own or created.");
+      const pg = await notion(env, "/pages/" + m[1], "PATCH", { in_trash: true });
+      log("Task deleted", before.title, `Deleted “${before.title}”`, "In Notion's trash for 30 days");
+      return json({ ok: true, id: pg.id });
+    }
+    const rs = route.match(/^tasks\/([0-9a-f-]{32,36})\/restore$/i);
+    if (rs && method === "POST") {
+      const pg = await notion(env, "/pages/" + rs[1], "PATCH", { in_trash: false });
+      const task = toTask(pg);
+      log("Task restored", task.title, `Restored “${task.title}”`, "");
+      return json({ task: { ...task, canEdit: canEdit(task) } });
     }
     if (route === "projects" && method === "POST") {
       const b = await request.json();
       const props = toProjectProps(b, true);
       if (!props.Stage) props.Stage = { status: { name: "Idea" } };
       const pg = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.PROJECTS_DS }, properties: props });
-      return json({ project: toProject(pg) }, 201);
+      const project = toProject(pg);
+      log("Project added", project.name, `Added project “${project.name}”`, `stage: ${project.stage}; area: ${project.area || "—"}`);
+      return json({ project }, 201);
     }
     const pm = route.match(/^projects\/([0-9a-f-]{32,36})(\/restore)?$/i);
     if (pm && !pm[2] && method === "PATCH") {
       const b = await request.json();
+      const before = toProject(await notion(env, "/pages/" + pm[1]));
       const pg = await notion(env, "/pages/" + pm[1], "PATCH", { properties: toProjectProps(b, false) });
-      return json({ project: toProject(pg) });
+      const project = toProject(pg);
+      const d = ["name", "stage", "area", "nextStep"].filter((k) => b[k] !== undefined && (before[k] || "") !== (b[k] || "")).map((k) => k === "nextStep" ? "next step changed" : `${k}: ${before[k] || "—"} → ${b[k] || "—"}`).join("; ");
+      if (d) log("Project edited", project.name, `Edited project “${project.name}”`, d);
+      return json({ project });
     }
     if (pm && !pm[2] && method === "DELETE") {
+      const before = toProject(await notion(env, "/pages/" + pm[1]));
       await notion(env, "/pages/" + pm[1], "PATCH", { in_trash: true });
+      log("Project deleted", before.name, `Deleted project “${before.name}”`, "In Notion's trash for 30 days");
       return json({ ok: true });
     }
     if (pm && pm[2] && method === "POST") {
       const pg = await notion(env, "/pages/" + pm[1], "PATCH", { in_trash: false });
-      return json({ project: toProject(pg) });
-    }
-    const rs = route.match(/^tasks\/([0-9a-f-]{32,36})\/restore$/i);
-    if (rs && method === "POST") {
-      const pg = await notion(env, "/pages/" + rs[1], "PATCH", { in_trash: false });
-      return json({ task: toTask(pg) });
-    }
-    if (m && method === "DELETE") {
-      const pg = await notion(env, "/pages/" + m[1], "PATCH", { in_trash: true });
-      return json({ ok: true, id: pg.id });
+      const project = toProject(pg);
+      log("Project restored", project.name, `Restored project “${project.name}”`, "");
+      return json({ project });
     }
     return json({ error: "Not found" }, 404);
   } catch (e) {
