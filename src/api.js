@@ -16,6 +16,19 @@ const TEAM = {
   "jana.aly@karmsolar.com": { name: "Jana", secret: "PW_JANA" },
 };
 const SESSION_DAYS = 30;
+
+// Removed members live in the IC Team Notion database (Status = Removed).
+// Read at most every 20 seconds; if Notion can't be reached, the last known list is used.
+let removedCache = { at: 0, set: new Set(), rows: [] };
+async function teamState(env, fresh) {
+  if (!env.TEAM_DS) return removedCache;
+  if (!fresh && Date.now() - removedCache.at < 20000) return removedCache;
+  try {
+    const rows = (await queryAll(env, env.TEAM_DS)).map((pg) => ({ id: pg.id, email: String(pg.properties.Email && pg.properties.Email.email || "").toLowerCase(), status: sel(pg.properties.Status) || "Active" }));
+    removedCache = { at: Date.now(), rows, set: new Set(rows.filter((r) => r.status === "Removed" && !(TEAM[r.email] && TEAM[r.email].admin)).map((r) => r.email)) };
+  } catch (_) { /* keep the last known list */ }
+  return removedCache;
+}
 const COOKIE = "icwb_session";
 
 const enc = new TextEncoder();
@@ -240,6 +253,10 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const email = String(b.email || "").trim().toLowerCase();
     const given = enc.encode(String(b.password || ""));
     const member = TEAM[email];
+    if (member && (await teamState(env)).set.has(email)) {
+      await new Promise((r) => setTimeout(r, 800));
+      return json({ error: "This account was removed from the board. Ask Mostafa." }, 403);
+    }
     const stored = member && env[member.secret] ? enc.encode(env[member.secret]) : null;
     // Compare HMACs so the check takes the same time whatever was typed.
     const ok = stored && stored.length >= 8 && sameBytes(await hmac(env, "pw:" + new TextDecoder().decode(given)), await hmac(env, "pw:" + new TextDecoder().decode(stored)));
@@ -259,6 +276,12 @@ export async function onRequest({ request, env, params, waitUntil }) {
 
   const email = await readSession(env, request);
   if (!email) return json({ error: "Login required" }, 401);
+  const ts = await teamState(env);
+  if (ts.set.has(email)) {
+    const res = json({ error: "This account was removed from the board. Ask Mostafa." }, 401);
+    res.headers.append("Set-Cookie", cookie("", 0));
+    return res;
+  }
   const me = { email, name: TEAM[email].name, admin: !!TEAM[email].admin };
   const later = (p) => { const q = Promise.resolve(p).catch(() => {}); if (waitUntil) waitUntil(q); return q; };
   const log = (kind, item, action, details) => env.ACTIVITY_DS ? later(notion(env, "/pages", "POST", {
@@ -271,7 +294,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
       Details: { rich_text: details ? [{ text: { content: String(details).slice(0, 1900) } }] : [] },
     },
   })) : null;
-  const canEdit = (t) => me.admin || (t.owners || []).includes(me.name) || t.createdBy === me.name;
+  // Everyone can edit every task; only the admin can change who owns a task.
+  const canEdit = () => true;
   const deny = (msg) => json({ error: msg }, 403);
   const LABEL = { title: "name", status: "status", priority: "priority", owners: "owners", due: "due", notes: "notes", projectId: "project", repeat: "repeat" };
   const diff = (before, b) => Object.keys(b).filter((k) => LABEL[k]).map((k) => {
@@ -285,7 +309,25 @@ export async function onRequest({ request, env, params, waitUntil }) {
     if (route === "data" && method === "GET") {
       const [t, p] = await Promise.all([queryAll(env, env.TASKS_DS), queryAll(env, env.PROJECTS_DS)]);
       const tasks = t.map(toTask).map((x) => ({ ...x, canEdit: canEdit(x) }));
-      return json({ me, team: Object.values(TEAM).map((m) => m.name), tasks, projects: p.map(toProject), at: new Date().toISOString() });
+      const members = Object.entries(TEAM).map(([e, m]) => ({ name: m.name, email: e, admin: !!m.admin, removed: ts.set.has(e) }));
+      return json({ me, team: members.filter((m) => !m.removed).map((m) => m.name), members: me.admin ? members : undefined, tasks, projects: p.map(toProject), at: new Date().toISOString() });
+    }
+    const tm = route.match(/^team\/([^/]+)\/(remove|restore)$/);
+    if (tm && method === "POST") {
+      if (!me.admin) return deny("Only the admin can add or remove team members.");
+      const target = decodeURIComponent(tm[1]).toLowerCase();
+      const member = TEAM[target];
+      if (!member) return json({ error: "Not a team member" }, 404);
+      if (member.admin) return json({ error: "The admin can't be removed." }, 400);
+      if (!env.TEAM_DS) return json({ error: "Server not set up: add TEAM_DS in Cloudflare." }, 500);
+      const status = tm[2] === "remove" ? "Removed" : "Active";
+      const props = { Status: { select: { name: status } }, "Changed by": { rich_text: [{ text: { content: `${me.name}, ${new Date().toISOString().slice(0, 10)}` } }] } };
+      const row = (await teamState(env, true)).rows.find((r) => r.email === target);
+      if (row) await notion(env, "/pages/" + row.id, "PATCH", { properties: props });
+      else await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TEAM_DS }, properties: { ...props, Name: { title: [{ text: { content: member.name } }] }, Email: { email: target } } });
+      await teamState(env, true);
+      log(status === "Removed" ? "Member removed" : "Member restored", member.name, status === "Removed" ? `Removed ${member.name} from the board` : `Restored ${member.name}`, status === "Removed" ? "Can't sign in; their tasks stay as they are" : "Can sign in again");
+      return json({ ok: true, email: target, removed: status === "Removed" });
     }
     if (route === "news" && method === "GET") {
       if (!env.NEWS_DS) return json({ news: [] });

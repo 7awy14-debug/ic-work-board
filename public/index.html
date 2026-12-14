@@ -259,10 +259,14 @@ main{padding:28px 0 100px}
 .act .a{font-size:15px}.act .dt{font-size:13px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
 .act .tm{font-size:12px;color:var(--mute)}
 .kd{font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;background:rgba(255,255,255,.08);color:var(--mute)}
+.mb{min-height:36px;font-size:14px;padding:0 14px}.mb.warn{background:rgba(255,92,138,.18);color:#ffc2d2;border-color:rgba(255,92,138,.5)}
+.tagr{font-size:12px;border-radius:999px;padding:1px 8px;background:rgba(255,92,138,.18);color:#ffc2d2}.taga{font-size:12px;border-radius:999px;padding:1px 8px;background:rgba(111,227,180,.15);color:#bdf3dc}
+.wl tr.gone td{opacity:.6}
 .kd.del{background:rgba(255,92,138,.18);color:#ffc2d2}.kd.add{background:rgba(111,227,180,.15);color:#bdf3dc}
 </style>
 <section class="view" id="v-admin" role="tabpanel">
   <div class="adm">
+    <div class="panel" style="grid-column:1/-1"><h2>Team members</h2><table class="wl" id="mem"></table><p class="small mute" style="margin:12px 0 0">A removed member is signed out at once and can’t sign in again. Their tasks stay on the board so you can reassign them. You can restore them any time.</p></div>
     <div class="panel"><h2>Team workload</h2><table class="wl" id="wl"></table><p class="small mute" style="margin:12px 0 0">Click a person to see their tasks on the Board. Shared tasks count for every owner.</p></div>
     <div class="panel"><h2 style="display:flex;justify-content:space-between;align-items:center">Activity <button class="ghost" id="actRefresh" style="min-height:36px;font-size:14px">Refresh</button></h2><ul class="act" id="act"></ul><p class="small mute" style="margin:12px 0 0">Every change made on the board in the last 30 days. Changes made directly in Notion aren’t listed.</p></div>
   </div>
@@ -532,7 +536,7 @@ function openDlg(id,pre={}){
   if(id&&!t)return;
   const ctxProj=pre.projectId||(tab==="board"&&$("fProj").value)||"";
   const v=t||{title:pre.title||"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:pre.due||iso(nextThu()),notes:"",projectId:ctxProj,repeat:""};
-  const ol=[...new Set((window._owners||[]).concat(v.owners||[]))];
+  const ol=[...new Set((S.team||[]).concat(v.owners||[]))];
   const isAdmin=!!(S.me&&S.me.admin),ro=!!(t&&t.canEdit===false);
   $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}${isAdmin&&!ro?"":" disabled"}>${esc(o)}</label>`).join("")+(isAdmin?"":`<span class="small mute" style="width:100%">Only Mostafa can change owners.</span>`);
   ["xT","xP","xS","xR","xRp","xD","xN"].forEach(id=>$(id).disabled=ro);$("btnSave").hidden=ro;
@@ -564,15 +568,38 @@ $("btnDel").addEventListener("click",async()=>{
 let ACT=null;
 async function loadActivity(){if(!S.me||!S.me.admin)return;try{const d=await api("activity");ACT=d.activity||[];renderAdmin()}catch(e){$("act").innerHTML=`<li class="mute">Couldn't load activity: ${esc(e.message)}</li>`}}
 function ago(s){const m=Math.round((Date.now()-new Date(s))/6e4);if(m<1)return"just now";if(m<60)return m+" min ago";const hh=Math.round(m/60);if(hh<24)return hh+" h ago";const d=Math.round(hh/24);return d===1?"yesterday":d+" days ago"}
+const isGone=n=>!!(S.members||[]).find(m=>m.name===n&&m.removed);
+let memArm=null;
+function renderMembers(){
+  const ms=S.members||[],T=day0();
+  $("mem").innerHTML=`<thead><tr><th>Person</th><th style="text-align:left">Email</th><th>Open tasks</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>`+ms.map(m=>{
+    const op=S.tasks.filter(t=>t.status!=="Done"&&(t.owners||[]).includes(m.name)).length;
+    const btn=m.admin?`<span class="small mute">Admin</span>`:m.removed?`<button class="ghost mb" data-restore="${esc(m.email)}">Restore</button>`:`<button class="ghost mb${memArm===m.email?" warn":""}" data-remove="${esc(m.email)}">${memArm===m.email?"Click again to remove":"Remove"}</button>`;
+    return `<tr class="${m.removed?"gone":""}"><td><span class="whoc">${initials([m.name])}${esc(m.name)}</span></td><td style="text-align:left" class="small">${esc(m.email)}</td><td>${op}</td><td style="text-align:left">${m.removed?'<span class="tagr">Removed</span>':'<span class="taga">Active</span>'}</td><td>${btn}</td></tr>`}).join("")+`</tbody>`;
+}
+async function setMember(email,action){
+  const m=(S.members||[]).find(x=>x.email===email);if(!m)return;
+  try{await api("team/"+encodeURIComponent(email)+"/"+action,{method:"POST",body:{}});
+    memArm=null;await load();ACT=null;loadActivity();
+    if(action==="remove")toast(`${m.name} removed — signed out and can’t sign in`,()=>setMember(email,"restore"));else toast(`${m.name} restored`);
+  }catch(e){toast("Not changed: "+e.message)}
+}
+$("mem").addEventListener("click",e=>{
+  const r=e.target.closest("[data-remove]"),s=e.target.closest("[data-restore]");
+  if(s){setMember(s.dataset.restore,"restore");return}
+  if(!r)return;const em=r.dataset.remove;
+  if(memArm!==em){memArm=em;renderMembers();setTimeout(()=>{if(memArm===em){memArm=null;renderMembers()}},4000);return}
+  setMember(em,"remove");
+});
 function renderAdmin(){
   const isA=!!(S.me&&S.me.admin);$("tabAdmin").hidden=!isA;if(!isA){if(tab==="admin")go("overview");return}
   const T=day0(),W=addD(T,7),people=[...new Set(S.team.concat(...S.tasks.map(t=>t.owners||[])))];
   const rows=people.map(n=>{const ts=S.tasks.filter(t=>(t.owners||[]).includes(n)),op=ts.filter(t=>t.status!=="Done");
     return {n,open:op.length,late:op.filter(t=>t.d&&t.d<T).length,soon:op.filter(t=>t.d&&t.d>=T&&t.d<=W).length,blk:op.filter(t=>t.status==="Blocked").length,done:ts.filter(t=>t.status==="Done").length}});
-  const un=S.tasks.filter(t=>t.status!=="Done"&&!(t.owners||[]).length).length;
+  const un=S.tasks.filter(t=>t.status!=="Done"&&!(t.owners||[]).length).length;renderMembers();
   const c=(v,cls)=>`<td class="${v?cls:"zero"}">${v}</td>`;
   $("wl").innerHTML=`<thead><tr><th>Person</th><th>Open</th><th>Overdue</th><th>Due in 7 days</th><th>Blocked</th><th>Done</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr class="cl" data-person="${esc(r.n)}"><td><span class="whoc">${initials([r.n])}${esc(r.n)}</span></td>${c(r.open,"")}${c(r.late,"late")}${c(r.soon,"soon")}${c(r.blk,"late")}${c(r.done,"")}</tr>`).join("")+
+    rows.filter(r=>!isGone(r.n)||r.open).map(r=>`<tr class="cl${isGone(r.n)?" gone":""}" data-person="${esc(r.n)}"><td><span class="whoc">${initials([r.n])}${esc(r.n)}${isGone(r.n)?' <span class="tagr">removed</span>':""}</span></td>${c(r.open,"")}${c(r.late,"late")}${c(r.soon,"soon")}${c(r.blk,"late")}${c(r.done,"")}</tr>`).join("")+
     (un?`<tr class="cl" data-person="__none"><td><span class="whoc">${initials([])}No owner</span></td><td>${un}</td><td></td><td></td><td></td><td></td></tr>`:"")+`</tbody>`;
   if(ACT===null){$("act").innerHTML=`<li class="mute">Loading…</li>`;return}
   $("act").innerHTML=ACT.length?ACT.map(a=>`<li>${initials(a.who?[a.who]:[])}<div><div class="a">${esc(a.action)}<span class="kd ${/deleted/.test(a.kind)?"del":/added/.test(a.kind)?"add":""}">${esc(a.kind)}</span></div>${a.details?`<div class="dt">${esc(a.details)}</div>`:""}<div class="tm">${esc(a.who||"")} · ${esc(ago(a.when))}</div></div></li>`).join(""):`<li class="mute">No changes yet. Everything edited on the board from now on shows up here.</li>`;
