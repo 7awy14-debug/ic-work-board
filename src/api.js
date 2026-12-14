@@ -54,6 +54,7 @@ async function readSession(env, request) {
 const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 
 const STATUSES = ["To Do", "In Progress", "Blocked", "Done"];
+const STAGES = ["Idea", "Prefeasibility", "Prototype / Bench Test", "Field Pilot", "Ongoing / Ops", "Done"];
 const PRIORITIES = ["High", "Medium", "Low"];
 
 const json = (data, status = 200) =>
@@ -125,6 +126,28 @@ function toProject(pg) {
 }
 
 // Turns a small JSON body from the page into Notion properties. Only known fields pass.
+function toProjectProps(b, forCreate) {
+  const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+  const props = {};
+  if (typeof b.name === "string") {
+    const n = b.name.trim().slice(0, 200);
+    if (!n) throw bad("Project name is required");
+    props.Project = { title: [{ text: { content: n } }] };
+  } else if (forCreate) throw bad("Project name is required");
+  if (b.stage !== undefined) {
+    if (!STAGES.includes(b.stage)) throw bad("Unknown stage");
+    props.Stage = { status: { name: b.stage } };
+  }
+  if (b.area !== undefined) {
+    const a = String(b.area || "").replace(/,/g, " ").trim().slice(0, 60);
+    props.Area = { select: a ? { name: a } : null };
+  }
+  if (b.nextStep !== undefined) {
+    props["Next Step"] = { rich_text: b.nextStep ? [{ text: { content: String(b.nextStep).slice(0, 1900) } }] : [] };
+  }
+  return props;
+}
+
 function toProps(b, forCreate) {
   const props = {};
   if (typeof b.title === "string") {
@@ -215,6 +238,27 @@ export async function onRequest({ request, env, params }) {
       const b = await request.json();
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
       return json({ task: toTask(pg) });
+    }
+    if (route === "projects" && method === "POST") {
+      const b = await request.json();
+      const props = toProjectProps(b, true);
+      if (!props.Stage) props.Stage = { status: { name: "Idea" } };
+      const pg = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.PROJECTS_DS }, properties: props });
+      return json({ project: toProject(pg) }, 201);
+    }
+    const pm = route.match(/^projects\/([0-9a-f-]{32,36})(\/restore)?$/i);
+    if (pm && !pm[2] && method === "PATCH") {
+      const b = await request.json();
+      const pg = await notion(env, "/pages/" + pm[1], "PATCH", { properties: toProjectProps(b, false) });
+      return json({ project: toProject(pg) });
+    }
+    if (pm && !pm[2] && method === "DELETE") {
+      await notion(env, "/pages/" + pm[1], "PATCH", { in_trash: true });
+      return json({ ok: true });
+    }
+    if (pm && pm[2] && method === "POST") {
+      const pg = await notion(env, "/pages/" + pm[1], "PATCH", { in_trash: false });
+      return json({ project: toProject(pg) });
     }
     const rs = route.match(/^tasks\/([0-9a-f-]{32,36})\/restore$/i);
     if (rs && method === "POST") {

@@ -172,7 +172,7 @@ main{padding:28px 0 100px}
 .areaf button{border-radius:999px;min-height:38px;font-size:14px}.areaf button[aria-pressed=true]{background:var(--ink);color:#0a2540}
 </style>
 <section class="view" id="v-projects" role="tabpanel">
-  <div class="areaf" id="areaf"></div>
+  <div style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap"><div class="areaf" id="areaf"></div><button class="pri" id="btnNewProj" style="min-height:38px;font-size:14px">+ New project</button></div>
   <div class="pgrid" id="pgrid"></div>
 </section>
 
@@ -240,6 +240,18 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
   </details>
   <div class="msg" id="xMsg"></div>
   <div class="acts"><button type="button" class="ghost danger sp" id="btnDel" hidden>Delete</button><a class="small" id="xLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="btnCancel">Cancel</button><button class="pri" type="submit" id="btnSave">Save</button></div>
+</form></dialog>
+
+<dialog id="pdlg"><form id="pfrm" method="dialog">
+  <h2 id="pdT">New project</h2>
+  <div class="f"><label for="pN">Project name</label><input id="pN" required maxlength="200" autocomplete="off"></div>
+  <div class="row2">
+    <div class="f"><label for="pS">Stage</label><select id="pS"></select></div>
+    <div class="f"><label for="pA">Area</label><input id="pA" list="areas" maxlength="60" placeholder="e.g. Power Systems"><datalist id="areas"></datalist></div>
+  </div>
+  <div class="f"><label for="pX">Next step</label><textarea id="pX" maxlength="1900"></textarea></div>
+  <div class="msg" id="pMsg"></div>
+  <div class="acts"><button type="button" class="ghost danger sp" id="pDel" hidden>Delete project</button><a class="small" id="pLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="pCancel">Cancel</button><button class="pri" type="submit" id="pSave">Save</button></div>
 </form></dialog>
 
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastU">Undo</button></div>
@@ -354,7 +366,7 @@ function renderProjects(){
     <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
     <ul class="list">${op.slice(0,4).map(t=>`<li data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><span class="due ${dueCls(t.d)}">${t.status==="Blocked"?"Blocked":esc(dueTxt(t.d))}</span></li>`).join("")||`<li class="mute" style="cursor:default">No open tasks</li>`}${op.length>4?`<li class="mute" data-proj="${esc(p.id)}">+${op.length-4} more on the board</li>`:""}</ul>
     ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
-    <button class="add" data-addp="${esc(p.id)}">+ Add task</button></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="add" data-addp="${esc(p.id)}">+ Add task</button><button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
 }
 function renderTimeline(o){
   const T=day0(),dow=(T.getDay()+1)%7,wk0=addD(T,-dow); // weeks start Saturday
@@ -417,6 +429,7 @@ $("board").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c||!
 document.addEventListener("click",e=>{
   if(e.target.closest("dialog"))return;
   const a=e.target.closest("[data-addp]");if(a){openDlg(null,{projectId:a.dataset.addp});return}
+  const ep=e.target.closest("[data-editp]");if(ep){openProj(ep.dataset.editp);return}
   const pj=e.target.closest("[data-proj]");if(pj){$("fProj").value=pj.dataset.proj;boardFilter=null;renderBoard();go("board");return}
   const el=e.target.closest("[data-id]");if(el&&!e.target.matches("input"))openDlg(el.dataset.id);
 });
@@ -454,6 +467,39 @@ $("btnDel").addEventListener("click",async()=>{
   try{await api("tasks/"+t.id,{method:"DELETE"});toast("Task deleted",async()=>{try{await api("tasks/"+t.id+"/restore",{method:"POST"});S.tasks.push(t);render()}catch(e){toast("Couldn't restore — it's in Notion's trash")}})}
   catch(e){S.tasks.push(t);render();toast("Not deleted: "+e.message)}
 });
+// projects
+$("pS").innerHTML=STAGES.map(s=>`<option>${s}</option>`).join("");
+let pEditing=null,pDelArmed=false;
+function openProj(id){
+  const p=id?S.projects.find(x=>x.id===id):null;if(id&&!p)return;pEditing=p;pDelArmed=false;
+  $("pdT").textContent=p?"Edit project":"New project";$("pN").value=p?p.name:"";$("pS").value=p?p.stage:"Idea";$("pA").value=p?p.area:(areaSel||"");$("pX").value=p?p.nextStep:"";
+  $("areas").innerHTML=[...new Set(S.projects.map(x=>x.area).filter(Boolean))].map(a=>`<option value="${esc(a)}">`).join("");
+  $("pDel").hidden=!p;$("pDel").textContent="Delete project";$("pLink").hidden=!(p&&/^https:\/\//.test(p.url||""));if(p)$("pLink").href=p.url;$("pMsg").textContent="";
+  $("pdlg").showModal();$("pN").focus();
+}
+function setProjects(list){S.projects=list;P=Object.fromEntries(S.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.p=P[t.projectId]||null});fillSelects();render()}
+$("btnNewProj").addEventListener("click",()=>openProj(null));
+$("pCancel").addEventListener("click",()=>$("pdlg").close());
+$("pfrm").addEventListener("submit",async e=>{
+  e.preventDefault();const b={name:$("pN").value.trim(),stage:$("pS").value,area:$("pA").value.trim(),nextStep:$("pX").value};
+  if(!b.name){$("pMsg").textContent="Give the project a name.";return}
+  $("pSave").disabled=true;$("pMsg").textContent="Saving…";
+  try{
+    if(pEditing){const ch={};Object.keys(b).forEach(k=>{if((pEditing[k]||"")!==b[k])ch[k]=b[k]});
+      if(Object.keys(ch).length){const r=await api("projects/"+pEditing.id,{method:"PATCH",body:ch});setProjects(S.projects.map(x=>x.id===pEditing.id?r.project:x))}
+      $("pdlg").close();toast("Project saved")}
+    else{const r=await api("projects",{method:"POST",body:b});setProjects(S.projects.concat([r.project]));$("pdlg").close();toast("Project added")}
+  }catch(err){$("pMsg").textContent="Not saved: "+err.message}
+  finally{$("pSave").disabled=false}
+});
+$("pDel").addEventListener("click",async()=>{
+  const p=pEditing;if(!p)return;const n=S.tasks.filter(t=>t.projectId===p.id).length;
+  if(!pDelArmed){pDelArmed=true;$("pDel").textContent="Click again to delete";$("pMsg").textContent=n?`Its ${n} task${n>1?"s":""} will stay on the board without a project. Tip: setting the stage to Done keeps its history instead.`:"This project has no tasks.";return}
+  $("pdlg").close();const before=S.projects;setProjects(S.projects.filter(x=>x!==p));
+  try{await api("projects/"+p.id,{method:"DELETE"});toast("Project deleted",async()=>{try{await api("projects/"+p.id+"/restore",{method:"POST"});setProjects(S.projects.concat([p]))}catch(e){toast("Couldn't restore — it's in Notion's trash")}})}
+  catch(e){setProjects(before);toast("Not deleted: "+e.message)}
+});
+
 $("btnRefresh").addEventListener("click",load);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 
