@@ -294,7 +294,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       Details: { rich_text: details ? [{ text: { content: String(details).slice(0, 1900) } }] : [] },
     },
   })) : null;
-  // Everyone can edit every task; only the admin can change who owns a task.
+  // Everyone can edit every task and change its owners (as before the admin role).
   const canEdit = () => true;
   const deny = (msg) => json({ error: msg }, 403);
   const LABEL = { title: "name", status: "status", priority: "priority", owners: "owners", due: "due", notes: "notes", projectId: "project", repeat: "repeat" };
@@ -353,8 +353,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
     if (route === "tasks" && method === "POST") {
       const b = await request.json();
-      // Members can add tasks, but only for themselves; the admin can assign anyone.
-      if (!me.admin) b.owners = [me.name];
       const props = toProps(b, true);
       if (!props.Status) props.Status = { status: { name: "To Do" } };
       props["Created by"] = { rich_text: [{ text: { content: me.name } }] };
@@ -368,7 +366,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const b = await request.json();
       const before = toTask(await notion(env, "/pages/" + m[1]));
       if (!canEdit(before)) return deny("You can only edit tasks you own or created. Ask Mostafa.");
-      if (b.owners !== undefined && !me.admin && (b.owners || []).join("|") !== before.owners.join("|")) return deny("Only Mostafa can change who owns a task.");
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
       const task = toTask(pg);
       const d = diff(before, b);

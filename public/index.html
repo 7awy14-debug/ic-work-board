@@ -538,7 +538,7 @@ function openDlg(id,pre={}){
   const v=t||{title:pre.title||"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:pre.due||iso(nextThu()),notes:"",projectId:ctxProj,repeat:""};
   const ol=[...new Set((S.team||[]).concat(v.owners||[]))];
   const isAdmin=!!(S.me&&S.me.admin),ro=!!(t&&t.canEdit===false);
-  $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}${isAdmin&&!ro?"":" disabled"}>${esc(o)}</label>`).join("")+(isAdmin?"":`<span class="small mute" style="width:100%">Only Mostafa can change owners.</span>`);
+  $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}${ro?" disabled":""}>${esc(o)}</label>`).join("");
   ["xT","xP","xS","xR","xRp","xD","xN"].forEach(id=>$(id).disabled=ro);$("btnSave").hidden=ro;
   $("dlgT").textContent=t?(ro?"Task":"Edit task"):"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
