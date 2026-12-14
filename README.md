@@ -3,9 +3,10 @@
 Innovation Center task dashboard. Five tabs (Overview, Board, Projects, Timeline, My tasks), reading and writing the **IC Tasks** and **IC Projects** databases in Notion.
 
 - `public/index.html`: the whole front end, as one page
-- `functions/api/[[route]].js`: a small API that talks to Notion (it runs on Cloudflare Pages Functions)
+- `src/api.js`: a small API that talks to Notion and handles sign-in
+- `src/worker.js` + `wrangler.jsonc`: runs it as a Cloudflare Worker
 
-Login is handled by **Cloudflare Access** (a one-time PIN sent to a work email). The API refuses any email that isn't in the `TEAM` list at the top of `functions/api/[[route]].js`.
+Login is built in: each team member signs in with their work email and a personal password. Passwords are Cloudflare **secrets** (`PW_MOSTAFA`, `PW_ABDULLAH`, `PW_JANA`), and the team list is `TEAM` at the top of `src/api.js`. A signed, HttpOnly session cookie keeps people signed in for 30 days.
 
 ## Cloudflare Pages settings
 
@@ -22,11 +23,14 @@ Login is handled by **Cloudflare Access** (a one-time PIN sent to a work email).
 | `NOTION_TOKEN` | your Notion integration secret (`ntn_…`) | **Secret** |
 | `TASKS_DS` | `431deac2-2315-8142-8aed-000b24efbf6b` | Text |
 | `PROJECTS_DS` | `42fdeac2-2315-81a4-86be-000bb7516970` | Text |
+| `PW_MOSTAFA`, `PW_ABDULLAH`, `PW_JANA` | each person's password (at least 8 characters) | **Secret** |
 
 ## Adding a team member
 
-1. Add their email and display name to `TEAM` in `functions/api/[[route]].js`.
-2. Add their email to the Cloudflare Access policy.
+1. Add a line to `TEAM` in `src/api.js` with their email, display name and a secret name (for example `PW_OMAR`).
+2. In Cloudflare, add that secret with their password.
+
+To reset a password, edit that person's secret in Cloudflare.
 
 ## API
 

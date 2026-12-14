@@ -64,9 +64,25 @@ main{padding:28px 0 100px}
       <div class="who"><span class="av" id="av">·</span><span id="meName">Signing in…</span><span class="em" id="meEmail"></span><span class="live"><span class="dot" id="dot"></span><span id="liveT">Connecting</span></span></div>
       <h1 id="headline" style="margin-top:10px">Innovation Center work board</h1>
     </div>
-    <button id="btnRefresh">Refresh</button>
+    <div style="display:flex;gap:8px"><button id="btnRefresh">Refresh</button><button class="ghost" id="btnOut">Sign out</button></div>
   </div>
 </div></header>
+<style>
+.login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:20px}
+.login form{width:min(400px,100%);background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:28px}
+.login h2{font-size:28px;font-weight:300;margin:0 0 6px}
+.login .logo{display:flex;gap:5px;margin-bottom:18px}.login .logo i{display:block;width:12px;border-radius:4px}
+</style>
+<div class="login" id="login" hidden><form id="lf">
+  <div class="logo" aria-hidden="true"><i style="height:34px;background:var(--sky)"></i><i style="height:24px;background:#fff;align-self:start"></i><i style="height:16px;background:var(--pink);align-self:start"></i></div>
+  <h2>IC Work Board</h2>
+  <p class="mute" style="margin:0 0 18px">Innovation Center team only. Sign in with your work email.</p>
+  <div class="f"><label for="lE">Work email</label><input id="lE" type="email" autocomplete="username" required placeholder="name@karmsolar.com"></div>
+  <div class="f"><label for="lP">Password</label><input id="lP" type="password" autocomplete="current-password" required></div>
+  <div class="msg" id="lMsg"></div>
+  <button class="pri" style="width:100%" id="lBtn">Sign in</button>
+  <p class="small mute" style="margin:14px 0 0">You'll stay signed in on this device for 30 days. Forgot your password? Ask 7awy to reset it.</p>
+</form></div>
 <nav class="tabs" aria-label="Sections"><div class="wrap"><div class="tabrow" role="tablist" id="tabs">
   <button class="tab" role="tab" data-tab="overview">Overview</button>
   <button class="tab" role="tab" data-tab="board">Board <span class="n" id="nBoard">0</span></button>
@@ -250,6 +266,7 @@ let S={me:null,team:[],tasks:[],projects:[]},P={},tab="overview",boardFilter=nul
 async function api(path,opt={}){
   const r=await fetch("/api/"+path,{method:opt.method||"GET",headers:{"content-type":"application/json"},body:opt.body?JSON.stringify(opt.body):undefined,credentials:"same-origin"});
   let d={};try{d=await r.json()}catch(e){}
+  if(r.status===401&&path!=="login"){showLogin();}
   if(!r.ok)throw Object.assign(new Error(d.error||("Error "+r.status)),{status:r.status});
   return d;
 }
@@ -266,7 +283,7 @@ async function load(){
     fillSelects();render();
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
-    if(!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
+    if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
   }
 }
 const open=()=>S.tasks.filter(t=>t.status!=="Done");
@@ -353,6 +370,18 @@ function renderMine(mine){
   const row=t=>`<div class="tick"><input type="checkbox" data-done="${esc(t.id)}" aria-label="Mark done"><div class="b" data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><br><span class="small mute">${esc(t.p?t.p.name:"No project")}</span> <span class="due ${dueCls(t.d)}">${t.d?esc(dueTxt(t.d)):""}</span>${t.status==="Blocked"?` <span class="due late">Blocked</span>`:""}</div></div>`;
   g.forEach((l,i)=>{$("m"+(i+1)).innerHTML=l.map(row).join("")||`<div class="empty">${i===0?"Nothing due today. Nice.":"Nothing here."}</div>`;$("cm"+(i+1)).textContent=l.length});
 }
+
+// login
+function showLogin(){$("login").hidden=false;try{const e=localStorage.getItem("icwb-email");if(e)$("lE").value=e}catch(_){}setTimeout(()=>($("lE").value?$("lP"):$("lE")).focus(),50)}
+$("lf").addEventListener("submit",async e=>{
+  e.preventDefault();$("lBtn").disabled=true;$("lMsg").textContent="Signing in…";
+  try{await api("login",{method:"POST",body:{email:$("lE").value.trim(),password:$("lP").value}});
+    try{localStorage.setItem("icwb-email",$("lE").value.trim())}catch(_){}
+    $("lP").value="";$("lMsg").textContent="";$("login").hidden=true;load();}
+  catch(err){$("lMsg").textContent=err.message;$("lP").select()}
+  finally{$("lBtn").disabled=false}
+});
+$("btnOut").addEventListener("click",async()=>{try{await api("logout",{method:"POST",body:{}})}catch(_){}try{localStorage.removeItem("icwb-cache")}catch(_){}S={me:null,team:[],tasks:[],projects:[]};render();showLogin()});
 
 // tabs
 function go(t,push=true){tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}

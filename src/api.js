@@ -1,16 +1,57 @@
-// IC Work Board API — runs as a Cloudflare Pages Function.
+// IC Work Board API — runs on Cloudflare (Workers or Pages Functions).
 // Talks to Notion with the integration secret stored in Cloudflare (env.NOTION_TOKEN).
-// Identity comes from Cloudflare Access (it sets Cf-Access-Authenticated-User-Email).
+// Login: each team member has a password kept as a Cloudflare secret (see TEAM below).
+// After login the browser gets a signed, HttpOnly session cookie valid for 30 days.
 
 const NOTION = "https://api.notion.com/v1";
 const NOTION_VERSION = "2025-09-03";
 
-// Login email -> name shown as "Owner" in Notion. Add new team members here.
+// Team list. name = how they show as "Owner" in Notion.
+// secret = the name of the Cloudflare secret that holds their password.
+// To add someone: add a line here, then add their password secret in Cloudflare.
 const TEAM = {
-  "mostafa.ibrahim@karmsolar.com": "7awy",
-  "abdullah.hussein@karmsolar.com": "Abdullah",
-  "jana.aly@karmsolar.com": "Jana",
+  "mostafa.ibrahim@karmsolar.com": { name: "7awy", secret: "PW_MOSTAFA" },
+  "abdullah.hussein@karmsolar.com": { name: "Abdullah", secret: "PW_ABDULLAH" },
+  "jana.aly@karmsolar.com": { name: "Jana", secret: "PW_JANA" },
 };
+const SESSION_DAYS = 30;
+const COOKIE = "icwb_session";
+
+const enc = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+async function hmac(env, data) {
+  // The signing key is derived from the Notion secret, so there is one less secret to manage.
+  // Changing NOTION_TOKEN signs everyone out, which is fine.
+  const key = await crypto.subtle.importKey("raw", enc.encode("icwb-session:" + env.NOTION_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
+}
+function sameBytes(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
+}
+async function makeSession(env, email) {
+  const payload = b64u(enc.encode(JSON.stringify({ e: email, x: Date.now() + SESSION_DAYS * 864e5 })));
+  return payload + "." + b64u(await hmac(env, payload));
+}
+async function readSession(env, request) {
+  const m = (request.headers.get("Cookie") || "").match(new RegExp("(?:^|;\\s*)" + COOKIE + "=([^;]+)"));
+  if (!m) return null;
+  const [payload, sig] = m[1].split(".");
+  if (!payload || !sig) return null;
+  try {
+    if (!sameBytes(await hmac(env, payload), fromB64u(sig))) return null;
+    const { e, x } = JSON.parse(new TextDecoder().decode(fromB64u(payload)));
+    if (!TEAM[e] || Date.now() > x) return null;
+    return e;
+  } catch (_) {
+    return null;
+  }
+}
+const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 
 const STATUSES = ["To Do", "In Progress", "Blocked", "Done"];
 const PRIORITIES = ["High", "Medium", "Low"];
@@ -122,17 +163,45 @@ export async function onRequest({ request, env, params }) {
   if (!env.NOTION_TOKEN || !env.TASKS_DS || !env.PROJECTS_DS) {
     return json({ error: "Server not set up: add NOTION_TOKEN, TASKS_DS and PROJECTS_DS in Cloudflare." }, 500);
   }
-  const email = (request.headers.get("Cf-Access-Authenticated-User-Email") || "").toLowerCase();
-  if (!email) return json({ error: "Login required" }, 401);
-  if (!TEAM[email]) return json({ error: "This email is not on the team list" }, 403);
-  const me = { email, name: TEAM[email] };
-
   const route = (params.route || []).join("/");
   const method = request.method;
+
+  // Writes must be JSON from our own page (blocks form posts from other sites).
+  if (method !== "GET" && !(request.headers.get("Content-Type") || "").includes("application/json")) {
+    return json({ error: "Bad request" }, 400);
+  }
+
+  if (route === "login" && method === "POST") {
+    let b = {};
+    try { b = await request.json(); } catch (_) {}
+    const email = String(b.email || "").trim().toLowerCase();
+    const given = enc.encode(String(b.password || ""));
+    const member = TEAM[email];
+    const stored = member && env[member.secret] ? enc.encode(env[member.secret]) : null;
+    // Compare HMACs so the check takes the same time whatever was typed.
+    const ok = stored && stored.length >= 8 && sameBytes(await hmac(env, "pw:" + new TextDecoder().decode(given)), await hmac(env, "pw:" + new TextDecoder().decode(stored)));
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 800));
+      return json({ error: member && !stored ? "No password set for this email yet — ask the admin." : "Wrong email or password" }, 401);
+    }
+    const res = json({ me: { email, name: member.name } });
+    res.headers.append("Set-Cookie", cookie(await makeSession(env, email), SESSION_DAYS * 86400));
+    return res;
+  }
+  if (route === "logout" && method === "POST") {
+    const res = json({ ok: true });
+    res.headers.append("Set-Cookie", cookie("", 0));
+    return res;
+  }
+
+  const email = await readSession(env, request);
+  if (!email) return json({ error: "Login required" }, 401);
+  const me = { email, name: TEAM[email].name };
+
   try {
     if (route === "data" && method === "GET") {
       const [t, p] = await Promise.all([queryAll(env, env.TASKS_DS), queryAll(env, env.PROJECTS_DS)]);
-      return json({ me, team: Object.values(TEAM), tasks: t.map(toTask), projects: p.map(toProject), at: new Date().toISOString() });
+      return json({ me, team: Object.values(TEAM).map((m) => m.name), tasks: t.map(toTask), projects: p.map(toProject), at: new Date().toISOString() });
     }
     if (route === "tasks" && method === "POST") {
       const b = await request.json();
