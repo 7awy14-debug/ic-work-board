@@ -89,6 +89,7 @@ main{padding:28px 0 100px}
   <button class="tab" role="tab" data-tab="projects">Projects <span class="n" id="nProj">0</span></button>
   <button class="tab" role="tab" data-tab="timeline">Timeline <span class="n warn" id="nLate" hidden>0</span></button>
   <button class="tab" role="tab" data-tab="mine">My tasks <span class="n" id="nMine">0</span></button>
+  <button class="tab" role="tab" data-tab="news">News <span class="n" id="nNews" hidden>0</span></button>
 </div></div></nav>
 
 <main class="wrap">
@@ -205,6 +206,27 @@ main{padding:28px 0 100px}
     <div class="panel"><h2>Later / no date <span id="cm3"></span></h2><div id="m3"></div></div>
   </div>
 </section>
+
+<style>
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.seg button{border:0;border-radius:999px;background:none;color:var(--mute);min-height:40px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0a2540;font-weight:600}
+.ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin:12px 0 28px}
+.ncard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.ncard h3{margin:0;font-size:18px;line-height:1.3}
+.ncard .src{font-size:13px;color:var(--mute);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ncard .rg{border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.08)}
+.ncard .rg.Egypt{background:rgba(255,92,138,.18);color:#ffc2d2}.ncard .rg.Middle{background:rgba(255,179,107,.18);color:#ffd9b5}
+.ncard p{margin:0;font-size:15px}
+.ncard .why{font-size:14px;color:var(--sky);border-left:3px solid var(--sky);padding-left:10px}
+.ncard a{color:var(--sky);font-size:14px;margin-top:auto}
+.nh{font-size:15px;color:var(--mute);font-weight:600;margin:6px 0 0}
+</style>
+<section class="view" id="v-news" role="tabpanel">
+  <div class="seg" role="group" aria-label="News section"><button data-ns="Innovation & Research" aria-pressed="true">Innovation &amp; research</button><button data-ns="Economy & Finance" aria-pressed="false">Economy &amp; finance</button></div>
+  <p class="small mute" id="newsNote" style="margin:4px 0 0">New stories are added every morning around 8:30. Summaries are written by Claude from public sources: open the source before acting on anything.</p>
+  <div id="newsList"></div>
+</section>
 </main>
 
 <button class="pri fab" id="btnAdd">+ Task</button>
@@ -292,7 +314,7 @@ async function load(){
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
-    fillSelects();render();
+    fillSelects();render();loadNews();
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
     if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
@@ -467,6 +489,30 @@ $("btnDel").addEventListener("click",async()=>{
   try{await api("tasks/"+t.id,{method:"DELETE"});toast("Task deleted",async()=>{try{await api("tasks/"+t.id+"/restore",{method:"POST"});S.tasks.push(t);render()}catch(e){toast("Couldn't restore — it's in Notion's trash")}})}
   catch(e){S.tasks.push(t);render();toast("Not deleted: "+e.message)}
 });
+// news
+let NEWS=null,newsSec="Innovation & Research",newsLoading=false;
+async function loadNews(){
+  if(newsLoading)return;newsLoading=true;
+  try{const d=await api("news");NEWS=d.news||[];renderNews()}
+  catch(e){if(e.status!==401)$("newsList").innerHTML=`<div class="empty">Couldn't load the news right now. Try Refresh.</div>`}
+  finally{newsLoading=false}
+}
+function renderNews(){
+  if(!NEWS){$("newsList").innerHTML=`<div class="empty">Loading news…</div>`;return}
+  const T=iso(day0()),l=NEWS.filter(n=>n.section===newsSec);
+  const fresh=NEWS.filter(n=>(n.added||"").slice(0,10)===new Date().toISOString().slice(0,10)).length;
+  $("nNews").hidden=!fresh;$("nNews").textContent=fresh;
+  const card=n=>`<article class="ncard"><div class="src">${n.region?`<span class="rg ${esc(n.region.split(" ")[0])}">${esc(n.region)}</span>`:""}<span>${esc(n.source||"")}</span>${n.published?`<span>· ${esc(pday(n.published).toLocaleDateString(undefined,{day:"numeric",month:"short"}))}</span>`:""}</div>
+    <h3>${esc(n.headline)}</h3>${n.summary?`<p>${esc(n.summary)}</p>`:""}${n.why?`<div class="why">${esc(n.why)}</div>`:""}
+    ${n.link?`<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">Read the source ↗</a>`:""}</article>`;
+  const byDay={};l.forEach(n=>{const k=(n.added||"").slice(0,10);(byDay[k]=byDay[k]||[]).push(n)});
+  const days=Object.keys(byDay).sort().reverse();
+  $("newsList").innerHTML=days.length?days.map(k=>{const d=new Date(k+"T12:00:00");const lbl=k===new Date().toISOString().slice(0,10)?"Today":d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
+    return `<p class="nh">${esc(lbl)} · ${byDay[k].length}</p><div class="ngrid">${byDay[k].map(card).join("")}</div>`}).join("")
+    :`<div class="empty">No ${esc(newsSec.toLowerCase())} news yet. The first batch arrives with the next morning run.</div>`;
+}
+document.querySelector(".seg").addEventListener("click",e=>{const b=e.target.closest("[data-ns]");if(!b)return;newsSec=b.dataset.ns;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderNews()});
+
 // projects
 $("pS").innerHTML=STAGES.map(s=>`<option>${s}</option>`).join("");
 let pEditing=null,pDelArmed=false;

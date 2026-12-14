@@ -126,6 +126,23 @@ function toProject(pg) {
 }
 
 // Turns a small JSON body from the page into Notion properties. Only known fields pass.
+function toNews(pg) {
+  const p = pg.properties || {};
+  const link = p.Link && p.Link.url ? String(p.Link.url) : "";
+  return {
+    id: pg.id,
+    headline: text(p.Headline) || "Untitled",
+    section: sel(p.Section),
+    summary: text(p.Summary),
+    why: text(p["Why it matters"]),
+    source: text(p.Source),
+    link: /^https?:\/\//i.test(link) ? link : "",
+    published: p.Published && p.Published.date ? p.Published.date.start.slice(0, 10) : "",
+    region: sel(p.Region),
+    added: pg.created_time,
+  };
+}
+
 function toProjectProps(b, forCreate) {
   const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
   const props = {};
@@ -225,6 +242,16 @@ export async function onRequest({ request, env, params }) {
     if (route === "data" && method === "GET") {
       const [t, p] = await Promise.all([queryAll(env, env.TASKS_DS), queryAll(env, env.PROJECTS_DS)]);
       return json({ me, team: Object.values(TEAM).map((m) => m.name), tasks: t.map(toTask), projects: p.map(toProject), at: new Date().toISOString() });
+    }
+    if (route === "news" && method === "GET") {
+      if (!env.NEWS_DS) return json({ news: [] });
+      const since = new Date(Date.now() - 10 * 864e5).toISOString();
+      const r = await notion(env, `/data_sources/${env.NEWS_DS}/query`, "POST", {
+        page_size: 100,
+        filter: { timestamp: "created_time", created_time: { on_or_after: since } },
+        sorts: [{ timestamp: "created_time", direction: "descending" }],
+      });
+      return json({ news: r.results.map(toNews) });
     }
     if (route === "tasks" && method === "POST") {
       const b = await request.json();
