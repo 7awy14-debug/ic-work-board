@@ -148,6 +148,8 @@ main{padding:28px 0 100px}
 .pchip{border-radius:999px;padding:1px 9px;background:rgba(143,211,255,.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pr{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .miss{color:var(--amber)}
+.card .desc{font-size:13px;color:var(--mute);line-height:1.4;margin:-2px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rep{border-radius:999px;padding:1px 8px;background:rgba(199,166,255,.16);color:#d9c8ff;white-space:nowrap}
 </style>
 <section class="view" id="v-board" role="tabpanel">
   <div class="filters">
@@ -256,6 +258,7 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
       <div class="f"><label for="xS">Status</label><select id="xS"><option>To Do</option><option>In Progress</option><option>Blocked</option><option>Done</option></select></div>
       <div class="f"><label for="xR">Priority</label><select id="xR"><option value="">None</option><option>High</option><option>Medium</option><option>Low</option></select></div>
     </div>
+    <div class="f"><label for="xRp">Repeat</label><select id="xRp"><option value="">Doesn't repeat</option><option>Weekly</option><option>Monthly</option></select></div>
     <div class="row2">
       <div class="f"><label>Owners</label><div id="xO" class="ownbox" role="group" aria-label="Owners"></div></div>
       <div class="f"><label for="xD">Due</label><input id="xD" type="date"></div>
@@ -366,7 +369,7 @@ function boardList(){
 }
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
-  return `<button class="card" draggable="true" data-id="${esc(t.id)}"><div class="t">${esc(t.title)}</div><div class="meta">
+  return `<button class="card" draggable="true" data-id="${esc(t.id)}"><div class="t">${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
   ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
   ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
   ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
@@ -390,7 +393,7 @@ function renderProjects(){
     <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
     <ul class="list">${op.slice(0,4).map(t=>`<li data-id="${esc(t.id)}"><span class="lt">${esc(t.title)}</span><span class="due ${dueCls(t.d)}">${t.status==="Blocked"?"Blocked":esc(dueTxt(t.d))}</span></li>`).join("")||`<li class="mute" style="cursor:default">No open tasks</li>`}${op.length>4?`<li class="mute" data-proj="${esc(p.id)}">+${op.length-4} more on the board</li>`:""}</ul>
     ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="add" data-addp="${esc(p.id)}">+ Add task</button><button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${/skill/i.test(p.name+" "+p.area)?`<button class="add" data-addp="${esc(p.id)}" data-kind="Training">+ Training</button><button class="add" data-addp="${esc(p.id)}" data-kind="Reading">+ Reading</button>`:`<button class="add" data-addp="${esc(p.id)}">+ Add task</button>`}<button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
 }
 function renderTimeline(o){
   const T=day0(),dow=(T.getDay()+1)%7,wk0=addD(T,-dow); // weeks start Saturday
@@ -438,7 +441,10 @@ $("toastU").addEventListener("click",()=>{$("toast").style.display="none";undoFn
 async function patch(id,changes,label){
   const t=S.tasks.find(x=>x.id===id);if(!t)return;const prev={};Object.keys(changes).forEach(k=>prev[k]=t[k]);
   Object.assign(t,changes);t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;render();
-  try{await api("tasks/"+id,{method:"PATCH",body:changes});if(label)toast(label,()=>patch(id,prev,"Undone"))}
+  try{const r=await api("tasks/"+id,{method:"PATCH",body:changes});
+    if(r&&r.next){const n=r.next;n.owners=n.owners||[];n.owner=n.owners.join(", ");n.d=pday(n.due);n.p=P[n.projectId]||null;S.tasks.push(n);render();
+      toast(`Done ✓ Next one added for ${n.d?fmt(n.d):"later"}`,async()=>{S.tasks=S.tasks.filter(x=>x!==n);render();try{await api("tasks/"+n.id,{method:"DELETE"})}catch(_){}patch(id,prev,"Undone")});return}
+    if(label)toast(label,()=>patch(id,prev,"Undone"))}
   catch(e){Object.assign(t,prev);t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;render();toast("Not saved: "+e.message)}
 }
 
@@ -452,7 +458,7 @@ $("board").addEventListener("drop",e=>{const c=e.target.closest(".col");if(!c||!
 // open edit from anywhere
 document.addEventListener("click",e=>{
   if(e.target.closest("dialog"))return;
-  const a=e.target.closest("[data-addp]");if(a){openDlg(null,{projectId:a.dataset.addp});return}
+  const a=e.target.closest("[data-addp]");if(a){const k=a.dataset.kind;openDlg(null,{projectId:a.dataset.addp,title:k?k+": ":"",due:k?iso(addD(day0(),30)):""});return}
   const ep=e.target.closest("[data-editp]");if(ep){openProj(ep.dataset.editp);return}
   const pj=e.target.closest("[data-proj]");if(pj){$("fProj").value=pj.dataset.proj;boardFilter=null;renderBoard();go("board");return}
   const el=e.target.closest("[data-id]");if(el&&!e.target.matches("input"))openDlg(el.dataset.id);
@@ -465,20 +471,20 @@ function openDlg(id,pre={}){
   const t=id?S.tasks.find(x=>x.id===id):null;editing=t;
   if(id&&!t)return;
   const ctxProj=pre.projectId||(tab==="board"&&$("fProj").value)||"";
-  const v=t||{title:"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:iso(nextThu()),notes:"",projectId:ctxProj};
+  const v=t||{title:pre.title||"",status:"To Do",priority:"",owners:S.me?[S.me.name]:[],due:pre.due||iso(nextThu()),notes:"",projectId:ctxProj,repeat:""};
   const ol=[...new Set((window._owners||[]).concat(v.owners||[]))];
   $("xO").innerHTML=ol.map(o=>`<label><input type="checkbox" value="${esc(o)}"${(v.owners||[]).includes(o)?" checked":""}>${esc(o)}</label>`).join("")||`<span class="small mute">No team names yet</span>`;
-  $("dlgT").textContent=t?"Edit task":"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";
+  $("dlgT").textContent=t?"Edit task":"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
   $("btnDel").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
   $("more").open=!!t;
-  $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(nextThu())}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
+  $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(pday(v.due))}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
 }
 $("btnAdd").addEventListener("click",()=>openDlg(null));
 $("btnCancel").addEventListener("click",()=>$("dlg").close());
 $("frm").addEventListener("submit",async e=>{
-  e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owners:[...$("xO").querySelectorAll("input:checked")].map(i=>i.value),due:$("xD").value,notes:$("xN").value};
+  e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owners:[...$("xO").querySelectorAll("input:checked")].map(i=>i.value),due:$("xD").value,notes:$("xN").value,repeat:$("xRp").value};
   if(!b.title){$("xMsg").textContent="Give the task a name.";return}
   $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
   try{

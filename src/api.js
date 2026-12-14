@@ -10,7 +10,7 @@ const NOTION_VERSION = "2025-09-03";
 // secret = the name of the Cloudflare secret that holds their password.
 // To add someone: add a line here, then add their password secret in Cloudflare.
 const TEAM = {
-  "mostafa.ibrahim@karmsolar.com": { name: "7awy", secret: "PW_MOSTAFA" },
+  "mostafa.ibrahim@karmsolar.com": { name: "Mostafa", secret: "PW_MOSTAFA" },
   "abdullah.hussein@karmsolar.com": { name: "Abdullah", secret: "PW_ABDULLAH" },
   "jana.aly@karmsolar.com": { name: "Jana", secret: "PW_JANA" },
 };
@@ -109,6 +109,7 @@ function toTask(pg) {
     owners: p.Owner && p.Owner.multi_select ? p.Owner.multi_select.map((o) => o.name) : p.Owner && p.Owner.select ? [p.Owner.select.name] : [],
     due: p.Due && p.Due.date ? p.Due.date.start.slice(0, 10) : "",
     notes: text(p.Notes),
+    repeat: sel(p.Repeat),
     projectId: p.Project && p.Project.relation && p.Project.relation[0] ? p.Project.relation[0].id : "",
     edited: pg.last_edited_time,
   };
@@ -165,6 +166,21 @@ function toProjectProps(b, forCreate) {
   return props;
 }
 
+function nextDue(due, repeat) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(due || "") ? due : new Date().toISOString().slice(0, 10);
+  let [y, m, d] = base.split("-").map(Number);
+  if (repeat === "Weekly") {
+    const t = new Date(Date.UTC(y, m - 1, d + 7));
+    return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+  }
+  const lastOf = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate(); // mm is 1-based
+  const wasLast = d === lastOf(y, m);
+  m += 1; if (m > 12) { m = 1; y += 1; }
+  const nd = wasLast ? lastOf(y, m) : Math.min(d, lastOf(y, m));
+  return `${y}-${pad(m)}-${pad(nd)}`;
+}
+
 function toProps(b, forCreate) {
   const props = {};
   if (typeof b.title === "string") {
@@ -190,6 +206,10 @@ function toProps(b, forCreate) {
   if (b.due !== undefined) {
     if (b.due && !/^\d{4}-\d{2}-\d{2}$/.test(b.due)) throw Object.assign(new Error("Bad date"), { status: 400 });
     props.Due = { date: b.due ? { start: b.due } : null };
+  }
+  if (b.repeat !== undefined) {
+    if (b.repeat && !["Weekly", "Monthly"].includes(b.repeat)) throw Object.assign(new Error("Unknown repeat"), { status: 400 });
+    props.Repeat = { select: b.repeat ? { name: b.repeat } : null };
   }
   if (b.notes !== undefined) {
     props.Notes = { rich_text: b.notes ? [{ text: { content: String(b.notes).slice(0, 1900) } }] : [] };
@@ -265,7 +285,16 @@ export async function onRequest({ request, env, params }) {
     if (m && method === "PATCH") {
       const b = await request.json();
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
-      return json({ task: toTask(pg) });
+      const task = toTask(pg);
+      // A repeating task marked Done gets its next copy, with the next due date.
+      let next = null;
+      if (b.status === "Done" && task.repeat) {
+        const nd = nextDue(task.due, task.repeat);
+        const copy = { title: task.title, status: "To Do", priority: task.priority || "", owners: task.owners, due: nd, notes: task.notes, projectId: task.projectId, repeat: task.repeat };
+        const np = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: toProps(copy, true) });
+        next = toTask(np);
+      }
+      return json({ task, next });
     }
     if (route === "projects" && method === "POST") {
       const b = await request.json();
