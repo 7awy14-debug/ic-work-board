@@ -7,24 +7,39 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a2540'/%3E%3Crect x='7' y='8' width='5' height='16' rx='2' fill='%238fd3ff'/%3E%3Crect x='14' y='8' width='5' height='11' rx='2' fill='%23fff'/%3E%3Crect x='21' y='8' width='5' height='7' rx='2' fill='%23ff5c8a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<script>/* Style (Modern or Cozy) is set before first paint so the page never flashes the wrong one. */
+try{var h=document.documentElement;if(localStorage.getItem("icwb-style")==="cozy"){var m=localStorage.getItem("icwb-mode");if(m!=="light"&&m!=="dark")m=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";h.dataset.style="cozy";h.dataset.mode=m}}catch(e){}</script>
 <style>
 /* VOICE: calm mission control for a small engineering team.
    IDEA: an operations wall — strips of work on one axis, trouble in pink.
    PICTURE: each tab's working view (board, project cards, timeline) fills the first screen.
    COLOUR/TYPE: deep sea #0a2540, sky #8fd3ff = moving, pink #ff5c8a = trouble, mint = done; Hanken Grotesk.
    LAYOUT: header + sticky pill tabs, one view at a time, dialogs for add/edit. */
-:root{color-scheme:dark;--bg:#0a2540;--bg2:#0f2f52;--card:#133a66;--line:#21507f;--ink:#fff;--mute:#a9c1dc;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#6fe3b4;--amber:#ffd27a}
+/* Every colour is a variable. Modern is the default; the Cozy block near the end of the page overrides them. */
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0f2f52;--card:#133a66;--line:#21507f;--ink:#fff;--mute:#a9c1dc;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#6fe3b4;--amber:#ffd27a;
+--field:var(--bg2);--pri:#8fd3ff;--pri-ink:#0a2540;--ring:#8fd3ff;--sel:#fff;--sel-ink:#0a2540;--on-own:#0a2540;
+--nav-bg:rgba(10,37,64,.92);--line-soft:rgba(33,80,127,.55);--line-hi:#3a6da3;--over:#123459;
+--shadow-card:0 2px 0 rgba(0,0,0,.18);--shadow-fab:0 10px 30px rgba(0,0,0,.4);--backdrop:rgba(4,15,30,.72);
+--toast-bg:#fff;--toast-ink:#0a2540;--toast-btn:#0a2540;--toast-btn-ink:#fff;--toast-shadow:0 8px 30px rgba(0,0,0,.35);
+--sky-a06:rgba(143,211,255,.06);--sky-a10:rgba(143,211,255,.1);--sky-a16:rgba(143,211,255,.16);--sky-a18:rgba(143,211,255,.18);
+--pink-a18:rgba(255,92,138,.18);--pink-a20:rgba(255,92,138,.2);--pink-a50:rgba(255,92,138,.5);--pink-soft:#ffc2d2;
+--amber-a08:rgba(255,210,122,.08);--amber-a14:rgba(255,210,122,.14);--amber-a45:rgba(255,210,122,.45);
+--ok-a15:rgba(111,227,180,.15);--ok-soft:#bdf3dc;--vio-a16:rgba(199,166,255,.16);--vio-soft:#d9c8ff;--org-a18:rgba(255,179,107,.18);--org-soft:#ffd9b5;
+--wash7:rgba(255,255,255,.07);--wash8:rgba(255,255,255,.08);
+--stage-0:#5d7fa3;--stage-1:#ffd27a;--stage-2:#ffb36b;--stage-3:#8fd3ff;--stage-4:#c7a6ff;--stage-5:#6fe3b4;
+--area-1:#ffb36b;--area-2:#6fe3b4;--area-3:#8fd3ff;--area-4:#d6b98c;--area-5:#c7a6ff;--area-6:#ff8fc0;
+--own-0:#8fd3ff;--own-1:#ffd27a;--own-2:#c7a6ff;--own-3:#6fe3b4;--own-4:#ff8fc0;--own-5:#ffb36b}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
 button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--bg2);min-height:44px;padding:0 16px}
-button.pri{background:var(--sky);color:#0a2540;border-color:var(--sky);font-weight:600}
+button.pri{background:var(--pri);color:var(--pri-ink);border-color:var(--pri);font-weight:600}
 button.ghost{background:none;border-color:transparent;color:var(--mute)}
 button.danger{color:var(--pink)}
-:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-select,input,textarea{background:var(--bg2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+select,input,textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
 textarea{padding:10px 12px;min-height:80px;resize:vertical}
 h1{font-weight:300;font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0;text-wrap:balance}
 h2{font-weight:600;font-size:20px;margin:0 0 14px}
@@ -42,21 +57,21 @@ header{padding:28px 0 18px}
 .top{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
 .who{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--mute)}
 @media(max-width:600px){.who .em{display:none}}
-.av{width:30px;height:30px;border-radius:50%;background:var(--sky);color:#0a2540;display:grid;place-items:center;font-weight:700;font-size:13px}
+.av{width:30px;height:30px;border-radius:50%;background:var(--pri);color:var(--pri-ink);display:grid;place-items:center;font-weight:700;font-size:13px}
 .live{display:inline-flex;gap:6px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}.dot.err{background:var(--pink)}
-nav.tabs{position:sticky;top:0;z-index:5;background:rgba(10,37,64,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--nav-bg);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .tabrow{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 0;scrollbar-width:none}
 .tabrow::-webkit-scrollbar{display:none}
 .tab{flex:none;scroll-snap-align:start;border-radius:999px;border:1px solid transparent;background:none;color:var(--mute);padding:0 18px;display:inline-flex;gap:8px;align-items:center;font-weight:500;transition:background .15s,color .15s}
 .tab:hover{color:var(--ink);background:var(--bg2)}
-.tab[aria-selected=true]{background:var(--ink);color:#0a2540;font-weight:600}
-.tab .n{font-size:12px;border-radius:999px;padding:1px 7px;background:rgba(143,211,255,.18);color:var(--sky)}
-.tab[aria-selected=true] .n{background:#0a2540;color:#fff}
-.tab .n.warn{background:rgba(255,92,138,.2);color:var(--pink)}
+.tab[aria-selected=true]{background:var(--sel);color:var(--sel-ink);font-weight:600}
+.tab .n{font-size:12px;border-radius:999px;padding:1px 7px;background:var(--sky-a18);color:var(--sky)}
+.tab[aria-selected=true] .n{background:var(--sel-ink);color:var(--sel)}
+.tab .n.warn{background:var(--pink-a20);color:var(--pink)}
 main{padding:28px 0 100px}
 .view{display:none}.view.on{display:block;animation:fade .2s ease}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.fab{position:fixed;right:max(4vw,16px);bottom:20px;z-index:6;min-height:56px;border-radius:999px;padding:0 22px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.fab{position:fixed;right:max(4vw,16px);bottom:20px;z-index:6;min-height:56px;border-radius:999px;padding:0 22px;box-shadow:var(--shadow-fab)}
 </style>
 <header><div class="wrap">
   <div class="top">
@@ -74,7 +89,7 @@ main{padding:28px 0 100px}
 .login .logo{display:flex;gap:5px;margin-bottom:18px}.login .logo i{display:block;width:12px;border-radius:4px}
 </style>
 <div class="login" id="login" hidden><form id="lf">
-  <div class="logo" aria-hidden="true"><i style="height:34px;background:var(--sky)"></i><i style="height:24px;background:#fff;align-self:start"></i><i style="height:16px;background:var(--pink);align-self:start"></i></div>
+  <div class="logo" aria-hidden="true"><i style="height:34px;background:var(--sky)"></i><i style="height:24px;background:var(--ink);align-self:start"></i><i style="height:16px;background:var(--pink);align-self:start"></i></div>
   <h2>IC Work Board</h2>
   <p class="mute" style="margin:0 0 18px">Innovation Center team only. Sign in with your work email.</p>
   <div class="f"><label for="lE">Work email</label><input id="lE" type="email" autocomplete="username" required placeholder="name@karmsolar.com"></div>
@@ -88,9 +103,10 @@ main{padding:28px 0 100px}
   <button class="tab" role="tab" data-tab="board">Board <span class="n" id="nBoard">0</span></button>
   <button class="tab" role="tab" data-tab="projects">Projects <span class="n" id="nProj">0</span></button>
   <button class="tab" role="tab" data-tab="timeline">Timeline <span class="n warn" id="nLate" hidden>0</span></button>
-  <button class="tab" role="tab" data-tab="mine">My tasks <span class="n" id="nMine">0</span></button>
+  <button class="tab" role="tab" data-tab="mine" id="tabMine">My tasks <span class="n" id="nMine">0</span></button>
   <button class="tab" role="tab" data-tab="news">News <span class="n" id="nNews" hidden>0</span></button>
   <button class="tab" role="tab" data-tab="admin" id="tabAdmin" hidden>Admin</button>
+  <button class="tab" role="tab" data-tab="settings">Settings</button>
 </div></div></nav>
 
 <main class="wrap">
@@ -103,7 +119,7 @@ main{padding:28px 0 100px}
 @media(max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:first-child{grid-column:1/-1}}
 .ov{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-top:18px}
 @media(max-width:900px){.ov{grid-template-columns:minmax(0,1fr)}}
-.nudge{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid rgba(255,210,122,.45);background:rgba(255,210,122,.08);border-radius:14px;padding:14px 16px;margin-top:18px}
+.nudge{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--amber-a45);background:var(--amber-a08);border-radius:14px;padding:14px 16px;margin-top:18px}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
 .list li:first-child{border-top:0}.list li:hover .lt{color:var(--sky)}
@@ -113,8 +129,14 @@ main{padding:28px 0 100px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px}
 .bar{display:grid;grid-template-columns:90px minmax(0,1fr) 28px;gap:10px;align-items:center;margin:9px 0;font-size:14px}
 .bar i{display:block;height:12px;border-radius:6px;background:var(--sky)}.bar em{font-style:normal;text-align:right}
+.quote{margin:0 0 18px;padding:14px 18px;text-align:center}
+.quote blockquote{margin:0;font-style:italic;font-size:17px}
+.quote figcaption{margin-top:4px;font-size:14px;color:var(--mute)}
+#mineSlot{margin-top:18px}
+#mineSlot:empty{display:none}
 </style>
 <section class="view" id="v-overview" role="tabpanel">
+  <figure class="panel quote" id="quote" hidden></figure>
   <div class="kpis">
     <button class="kpi" data-go="board"><span class="small mute">Open tasks</span><b id="kOpen">–</b></button>
     <button class="kpi go" data-go="board" data-f="In Progress"><span class="small mute">In progress</span><b id="kProg">–</b></button>
@@ -122,10 +144,11 @@ main{padding:28px 0 100px}
     <button class="kpi warn" data-go="timeline"><span class="small mute">Overdue</span><b id="kLate">–</b></button>
     <button class="kpi" data-go="timeline"><span class="small mute">Due in 7 days</span><b id="kWeek">–</b></button>
   </div>
+  <div id="mineSlot"></div>
   <div class="nudge" id="nudge" hidden><span id="nudgeT"></span><button class="pri" id="btnFix">Fix now</button></div>
   <div class="ov">
-    <div class="panel"><h2>Needs attention</h2><ul class="list" id="attn"></ul></div>
-    <div style="display:grid;gap:18px">
+    <div class="panel" id="attnPanel"><h2>Needs attention</h2><ul class="list" id="attn"></ul></div>
+    <div class="ovr" style="display:grid;gap:18px">
       <div class="panel"><h2>Projects by stage</h2><div class="stagebar" id="stagebar"></div><div class="legend" id="stageleg"></div></div>
       <div class="panel"><h2>Who's carrying what</h2><div id="load"></div></div>
     </div>
@@ -134,24 +157,24 @@ main{padding:28px 0 100px}
 
 <style>
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.filters input{flex:2 1 200px}.filters select{flex:1 1 150px;width:auto}
-.chipf{display:inline-flex;align-items:center;gap:8px;border-radius:999px;background:rgba(255,210,122,.14);color:var(--amber);padding:0 6px 0 14px;font-size:14px;min-height:44px}
+.chipf{display:inline-flex;align-items:center;gap:8px;border-radius:999px;background:var(--amber-a14);color:var(--amber);padding:0 6px 0 14px;font-size:14px;min-height:44px}
 .chipf button{min-height:32px;padding:0 10px;border:0;background:none;color:inherit}
 .board{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
 @media(max-width:900px){.board{grid-template-columns:repeat(4,minmax(80vw,1fr))}}
 .col{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px;scroll-snap-align:start;min-height:240px;transition:border-color .15s}
-.col.over{border-color:var(--sky);background:#123459}
+.col.over{border-color:var(--sky);background:var(--over)}
 .colh{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin:2px 4px 10px}.colh span{font-weight:400;color:var(--mute);font-size:13px}
 .col[data-s="In Progress"] .colh{color:var(--sky)}.col[data-s="Blocked"] .colh{color:var(--pink)}.col[data-s="Done"] .colh{color:var(--ok)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;cursor:grab;text-align:left;width:100%;display:block;min-height:auto;box-shadow:0 2px 0 rgba(0,0,0,.18)}
-.card:hover{border-color:#3a6da3}.card.dragging{opacity:.4}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;cursor:grab;text-align:left;width:100%;display:block;min-height:auto;box-shadow:var(--shadow-card)}
+.card:hover{border-color:var(--line-hi)}.card.dragging{opacity:.4}
 .card .t{font-weight:600;line-height:1.3;margin-bottom:8px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px;color:var(--mute)}
-.pchip{border-radius:999px;padding:1px 9px;background:rgba(143,211,255,.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pchip{border-radius:999px;padding:1px 9px;background:var(--sky-a10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pr{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .miss{color:var(--amber)}
 .card.ro{cursor:pointer;opacity:.82}.lock{font-size:12px;opacity:.8}
 .card .desc{font-size:13px;color:var(--mute);line-height:1.4;margin:-2px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rep{border-radius:999px;padding:1px 8px;background:rgba(199,166,255,.16);color:#d9c8ff;white-space:nowrap}
+.rep{border-radius:999px;padding:1px 8px;background:var(--vio-a16);color:var(--vio-soft);white-space:nowrap}
 </style>
 <section class="view" id="v-board" role="tabpanel">
   <div class="filters">
@@ -170,28 +193,28 @@ main{padding:28px 0 100px}
 .tt{width:100%;border-collapse:collapse;font-size:14px}
 .tt th{font-size:12px;font-weight:500;color:var(--mute);text-align:left;padding:0 6px 6px;border-bottom:1px solid var(--line)}
 .tt th.r,.tt td.r{text-align:right}
-.tt td{padding:8px 6px;border-bottom:1px solid rgba(33,80,127,.55);vertical-align:middle}
+.tt td{padding:8px 6px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
 .tt tr:last-child td{border-bottom:0}
 .tt td.ck{width:34px;padding-left:0}.tt td.ck input{width:20px;height:20px;min-height:auto;margin:0;accent-color:var(--ok);cursor:pointer;display:block}
 .tt .nm{cursor:pointer;line-height:1.3}.tt .nm:hover{color:var(--sky)}
 .tt .st{display:inline-block;font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
-.tt .st.ip{background:rgba(143,211,255,.16);color:var(--sky)}.tt .st.bk{background:rgba(255,92,138,.18);color:#ffc2d2}
+.tt .st.ip{background:var(--sky-a16);color:var(--sky)}.tt .st.bk{background:var(--pink-a18);color:var(--pink-soft)}
 .tt tr.done .nm{color:var(--mute);text-decoration:line-through}
 .tt td.ow{white-space:nowrap;width:1%}
-.ini{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;color:#0a2540;margin-left:-5px;border:2px solid var(--bg2)}
+.ini{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;color:var(--on-own);margin-left:-5px;border:2px solid var(--bg2)}
 .ini:first-child{margin-left:0}.ini.none{background:transparent;border:1px dashed var(--amber);color:var(--amber)}
 .tt td.du{white-space:nowrap;width:1%;font-size:13px;color:var(--mute)}
 .tt td.du.late{color:var(--pink);font-weight:600}.tt td.du.soon{color:var(--amber)}
-.tt .rp{color:#d9c8ff;font-size:12px;margin-left:4px}
+.tt .rp{color:var(--vio-soft);font-size:12px;margin-left:4px}
 .pcard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;border-top:5px solid var(--c);display:flex;flex-direction:column;gap:10px}
 .pcard h3{margin:0;font-size:18px;line-height:1.25}
-.ptag{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.ptag span{border-radius:999px;padding:1px 9px;background:rgba(255,255,255,.07)}
-.prog{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.prog i{display:block;height:100%;background:var(--ok)}
+.ptag{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.ptag span{border-radius:999px;padding:1px 9px;background:var(--wash7)}
+.prog{height:8px;border-radius:4px;background:var(--wash8);overflow:hidden}.prog i{display:block;height:100%;background:var(--ok)}
 .pcard .list li{font-size:14px;padding:7px 0}
 .pcard .next{font-size:14px;color:var(--mute)}
 .pcard .add{align-self:flex-start;min-height:38px;font-size:14px}
 .areaf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
-.areaf button{border-radius:999px;min-height:38px;font-size:14px}.areaf button[aria-pressed=true]{background:var(--ink);color:#0a2540}
+.areaf button{border-radius:999px;min-height:38px;font-size:14px}.areaf button[aria-pressed=true]{background:var(--sel);color:var(--sel-ink)}
 </style>
 <section class="view" id="v-projects" role="tabpanel">
   <div style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap"><div class="areaf" id="areaf"></div><button class="pri" id="btnNewProj" style="min-height:38px;font-size:14px">+ New project</button></div>
@@ -220,24 +243,26 @@ main{padding:28px 0 100px}
 .tick .b{cursor:pointer;padding:8px 0}.tick .b:hover .lt{color:var(--sky)}
 </style>
 <section class="view" id="v-mine" role="tabpanel">
+  <div id="mineBody">
   <p class="mute" id="mineIntro" style="margin-top:0"></p>
   <div class="mine">
     <div class="panel"><h2>Today &amp; overdue <span id="cm1"></span></h2><div id="m1"></div></div>
     <div class="panel"><h2>This week <span id="cm2"></span></h2><div id="m2"></div></div>
     <div class="panel"><h2>Later / no date <span id="cm3"></span></h2><div id="m3"></div></div>
   </div>
+  </div>
 </section>
 
 <style>
 .seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px;margin-bottom:8px;flex-wrap:wrap}
 .seg button{border:0;border-radius:999px;background:none;color:var(--mute);min-height:40px;font-weight:500}
-.seg button[aria-pressed=true]{background:var(--ink);color:#0a2540;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--sel);color:var(--sel-ink);font-weight:600}
 .ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin:12px 0 28px}
 .ncard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .ncard h3{margin:0;font-size:18px;line-height:1.3}
 .ncard .src{font-size:13px;color:var(--mute);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ncard .rg{border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.08)}
-.ncard .rg.Egypt{background:rgba(255,92,138,.18);color:#ffc2d2}.ncard .rg.Middle{background:rgba(255,179,107,.18);color:#ffd9b5}
+.ncard .rg{border-radius:999px;padding:1px 8px;background:var(--wash8)}
+.ncard .rg.Egypt{background:var(--pink-a18);color:var(--pink-soft)}.ncard .rg.Middle{background:var(--org-a18);color:var(--org-soft)}
 .ncard p{margin:0;font-size:15px}
 .ncard .why{font-size:14px;color:var(--sky);border-left:3px solid var(--sky);padding-left:10px}
 .ncard a{color:var(--sky);font-size:14px;margin-top:auto}
@@ -249,8 +274,8 @@ main{padding:28px 0 100px}
 .wl{width:100%;border-collapse:collapse;font-size:15px}
 .wl th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:0 8px 8px;border-bottom:1px solid var(--line)}
 .wl th:first-child,.wl td:first-child{text-align:left}
-.wl td{padding:12px 8px;border-bottom:1px solid rgba(33,80,127,.55);text-align:right;font-variant-numeric:tabular-nums}
-.wl tr.cl{cursor:pointer}.wl tr.cl:hover td{background:rgba(143,211,255,.06)}
+.wl td{padding:12px 8px;border-bottom:1px solid var(--line-soft);text-align:right;font-variant-numeric:tabular-nums}
+.wl tr.cl{cursor:pointer}.wl tr.cl:hover td{background:var(--sky-a06)}
 .wl .late{color:var(--pink);font-weight:600}.wl .soon{color:var(--amber)}.wl .zero{color:var(--mute)}
 .whoc{display:inline-flex;gap:8px;align-items:center}
 .act{list-style:none;margin:0;padding:0;max-height:620px;overflow:auto}
@@ -258,11 +283,11 @@ main{padding:28px 0 100px}
 .act li:first-child{border-top:0}
 .act .a{font-size:15px}.act .dt{font-size:13px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
 .act .tm{font-size:12px;color:var(--mute)}
-.kd{font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;background:rgba(255,255,255,.08);color:var(--mute)}
-.mb{min-height:36px;font-size:14px;padding:0 14px}.mb.warn{background:rgba(255,92,138,.18);color:#ffc2d2;border-color:rgba(255,92,138,.5)}
-.tagr{font-size:12px;border-radius:999px;padding:1px 8px;background:rgba(255,92,138,.18);color:#ffc2d2}.taga{font-size:12px;border-radius:999px;padding:1px 8px;background:rgba(111,227,180,.15);color:#bdf3dc}
+.kd{font-size:11px;border-radius:999px;padding:0 7px;margin-left:6px;background:var(--wash8);color:var(--mute)}
+.mb{min-height:36px;font-size:14px;padding:0 14px}.mb.warn{background:var(--pink-a18);color:var(--pink-soft);border-color:var(--pink-a50)}
+.tagr{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--pink-a18);color:var(--pink-soft)}.taga{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--ok-a15);color:var(--ok-soft)}
 .wl tr.gone td{opacity:.6}
-.kd.del{background:rgba(255,92,138,.18);color:#ffc2d2}.kd.add{background:rgba(111,227,180,.15);color:#bdf3dc}
+.kd.del{background:var(--pink-a18);color:var(--pink-soft)}.kd.add{background:var(--ok-a15);color:var(--ok-soft)}
 </style>
 <section class="view" id="v-admin" role="tabpanel">
   <div class="adm">
@@ -277,23 +302,52 @@ main{padding:28px 0 100px}
   <p class="small mute" id="newsNote" style="margin:4px 0 0">New stories are added every morning around 8:30. Summaries are written by Claude from public sources: open the source before acting on anything.</p>
   <div id="newsList"></div>
 </section>
+
+<style>
+.set{display:grid;gap:18px;max-width:760px}
+.pick{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px;flex-wrap:wrap}
+.pick button{border:0;border-radius:999px;background:none;color:var(--mute);min-height:40px;font-weight:500}
+.pick button[aria-pressed=true]{background:var(--sel);color:var(--sel-ink);font-weight:600}
+.sw{display:flex;gap:10px;align-items:center;cursor:pointer}.sw input{width:20px;height:20px;min-height:auto;margin:0;accent-color:var(--sky)}
+.qrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.qrow:first-child{border-top:0}.qrow .qt{flex:1 1 240px;overflow-wrap:anywhere}
+.qrow input{flex:1 1 220px;width:auto}.qrow input.qa,.qadd input.qa{flex:0 1 180px}
+.qrow button,.qadd button{min-height:40px;font-size:14px;padding:0 14px}
+.qadd{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.qadd input{flex:1 1 240px;width:auto}
+</style>
+<section class="view" id="v-settings" role="tabpanel">
+  <div class="set">
+    <div class="panel"><h2>Style</h2>
+      <p class="small mute" style="margin:-6px 0 12px">Modern is the board as it has always looked. Cozy is a warmer, lo-fi look. Your choice is saved in this browser only.</p>
+      <div class="pick" id="stylePick" role="group" aria-label="Style"></div>
+      <div id="modeRow" hidden style="margin-top:14px"><div class="small mute" style="margin-bottom:6px">Cozy colours</div><div class="pick" id="modePick" role="group" aria-label="Cozy colours"></div></div>
+    </div>
+    <div class="panel"><h2>Quotes</h2>
+      <label class="sw"><input type="checkbox" id="qShow" role="switch">Show the daily quote</label>
+      <p class="small mute" id="qNote" style="margin:10px 0 4px"></p>
+      <div id="qList"></div>
+      <form class="qadd" id="qAdd" hidden><input id="qNew" maxlength="500" placeholder="New quote" aria-label="New quote" autocomplete="off"><input class="qa" id="qAuth" maxlength="120" placeholder="Author (optional)" aria-label="Author (optional)" autocomplete="off"><button class="pri" id="qBtn">Add</button></form>
+      <div class="msg" id="qMsg" role="status"></div>
+    </div>
+  </div>
+</section>
 </main>
 
 <button class="pri fab" id="btnAdd">+ Task</button>
 
 <style>
 dialog{background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(540px,94vw)}
-dialog::backdrop{background:rgba(4,15,30,.72)}
+dialog::backdrop{background:var(--backdrop,rgba(4,15,30,.72))}
 .f{display:grid;gap:6px;margin-bottom:12px}.f label{font-size:13px;color:var(--mute)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:420px){.row2{grid-template-columns:minmax(0,1fr)}}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}.acts .sp{margin-right:auto}
 .msg{font-size:14px;min-height:20px;color:var(--amber)}
 .ownbox{display:flex;flex-wrap:wrap;gap:6px}.ownbox label{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;color:var(--ink);cursor:pointer;min-height:40px}
-.ownbox input{width:18px;height:18px;min-height:auto;accent-color:var(--sky)}.ownbox label:has(input:checked){background:rgba(143,211,255,.16);border-color:var(--sky)}
+.ownbox input{width:18px;height:18px;min-height:auto;accent-color:var(--sky)}.ownbox label:has(input:checked){background:var(--sky-a16);border-color:var(--sky)}
 details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#fff;color:#0a2540;border-radius:12px;padding:10px 10px 10px 16px;display:none;gap:12px;align-items:center;z-index:10;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:92vw}
-.toast button{min-height:36px;background:#0a2540;color:#fff;border:0}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--toast-bg);color:var(--toast-ink);border-radius:12px;padding:10px 10px 10px 16px;display:none;gap:12px;align-items:center;z-index:10;box-shadow:var(--toast-shadow);max-width:92vw}
+.toast button{min-height:36px;background:var(--toast-btn);color:var(--toast-btn-ink);border:0}
 .gate{max-width:560px;margin:10vh auto;text-align:center}
 </style>
 <dialog id="dlg"><form id="frm" method="dialog">
@@ -331,13 +385,56 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
 
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastU">Undo</button></div>
 
+<style id="cozy-style">
+/* ===== COZY STYLE =====
+   Opt-in from Settings (html[data-style=cozy], html[data-mode=light|dark]). Modern is the default and is untouched.
+   Palette from the lofi dashboard: sand, raspberry, dusty blue, deep navy, caramel. Everything is a variable override. */
+html[data-style=cozy]{--pri:#af1b3f;--pri-ink:#fff;--on-own:#12263a;
+--own-0:#e8b98a;--own-1:#8fb0bd;--own-2:#e39aa8;--own-3:#a9c79a;--own-4:#d9a460;--own-5:#c0a8d0}
+html[data-style=cozy][data-mode=light]{color-scheme:light;
+--bg:#f5e6d1;--bg2:#fbf2e4;--card:#f3e4cc;--line:#d9bf9b;--ink:#12263a;--mute:#5a4630;--sky:#285869;--pink:#9b1c2c;--ok:#1f5a33;--amber:#6b4200;
+--field:#fffaf2;--ring:#af1b3f;--sel:#af1b3f;--sel-ink:#fff;
+--nav-bg:rgba(245,230,209,.92);--line-soft:rgba(217,191,155,.7);--line-hi:#a8845a;--over:#efdcc0;
+--shadow-card:0 1px 0 rgba(137,91,30,.18);--shadow-fab:0 10px 26px rgba(137,91,30,.35);--backdrop:rgba(18,38,58,.55);--shadow-soft:0 2px 6px rgba(137,91,30,.12),0 8px 24px rgba(18,38,58,.08);--grain:.07;
+--toast-bg:#12263a;--toast-ink:#f5e6d1;--toast-btn:#efc69b;--toast-btn-ink:#12263a;--toast-shadow:0 8px 26px rgba(18,38,58,.35);
+--sky-a06:rgba(40,88,105,.07);--sky-a10:rgba(40,88,105,.1);--sky-a16:rgba(40,88,105,.15);--sky-a18:rgba(40,88,105,.16);
+--pink-a18:rgba(155,28,44,.13);--pink-a20:rgba(155,28,44,.14);--pink-a50:rgba(155,28,44,.5);--pink-soft:#7a1424;
+--amber-a08:rgba(107,66,0,.07);--amber-a14:rgba(107,66,0,.12);--amber-a45:rgba(107,66,0,.4);
+--ok-a15:rgba(31,90,51,.14);--ok-soft:#174a2a;--vio-a16:rgba(107,63,138,.14);--vio-soft:#58307a;--org-a18:rgba(154,90,20,.16);--org-soft:#6b3c08;
+--wash7:rgba(18,38,58,.06);--wash8:rgba(18,38,58,.08);
+--stage-0:#8f8372;--stage-1:#b27a2c;--stage-2:#c4622a;--stage-3:#5f8190;--stage-4:#8a6aa8;--stage-5:#4f8a63;
+--area-1:#8a4b0f;--area-2:#28603a;--area-3:#285869;--area-4:#6b5a2a;--area-5:#6b3f8a;--area-6:#a3204f}
+html[data-style=cozy][data-mode=dark]{color-scheme:dark;
+--bg:#12263a;--bg2:#1a3550;--card:#22425f;--line:#35526d;--ink:#f3dcc0;--mute:#d8c8ae;--sky:#b3d6e2;--pink:#f6a9a9;--ok:#9adbb0;--amber:#f2d38a;
+--pri:#d03a5e;--field:#142c43;--ring:#efc69b;--sel:#efc69b;--sel-ink:#12263a;
+--nav-bg:rgba(18,38,58,.92);--line-soft:rgba(53,82,109,.7);--line-hi:#587a96;--over:#274a69;
+--shadow-card:0 2px 0 rgba(0,0,0,.25);--shadow-fab:0 10px 30px rgba(0,0,0,.5);--backdrop:rgba(6,14,24,.75);--shadow-soft:0 2px 6px rgba(0,0,0,.3),0 8px 28px rgba(239,198,155,.06);--grain:.09;
+--toast-bg:#f3dcc0;--toast-ink:#12263a;--toast-btn:#12263a;--toast-btn-ink:#f3dcc0;--toast-shadow:0 8px 30px rgba(0,0,0,.4);
+--sky-a06:rgba(179,214,226,.07);--sky-a10:rgba(179,214,226,.1);--sky-a16:rgba(179,214,226,.16);--sky-a18:rgba(179,214,226,.18);
+--pink-a18:rgba(246,169,169,.16);--pink-a20:rgba(246,169,169,.18);--pink-a50:rgba(246,169,169,.5);--pink-soft:#ffd0d0;
+--amber-a08:rgba(242,211,138,.08);--amber-a14:rgba(242,211,138,.14);--amber-a45:rgba(242,211,138,.45);
+--ok-a15:rgba(154,219,176,.15);--ok-soft:#c4efd3;--vio-a16:rgba(201,166,232,.16);--vio-soft:#dcc6f0;--org-a18:rgba(240,184,128,.18);--org-soft:#ffd9b0;
+--wash7:rgba(243,220,192,.07);--wash8:rgba(243,220,192,.09);
+--stage-0:#a89c88;--stage-1:#d9a04a;--stage-2:#e08a50;--stage-3:#7293a0;--stage-4:#a98ac8;--stage-5:#6fae85;
+--area-1:#eab86f;--area-2:#9fdcb2;--area-3:#b3d6e2;--area-4:#e2cc9e;--area-5:#d6b8f0;--area-6:#f7aec6}
+html[data-style=cozy] body{background-image:radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--pri) 12%,transparent),transparent 55%),radial-gradient(ellipse at 100% 100%,color-mix(in srgb,var(--sky) 14%,transparent),transparent 50%);background-attachment:fixed}
+html[data-style=cozy] body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:var(--grain);background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+html[data-style=cozy] h1,html[data-style=cozy] h2,html[data-style=cozy] h3{font-family:"Fraunces",Georgia,"Times New Roman",serif}
+html[data-style=cozy] h1,html[data-style=cozy] .login h2{font-weight:500}
+html[data-style=cozy] ::placeholder{color:var(--mute);opacity:1}
+html[data-style=cozy] .panel,html[data-style=cozy] .kpis,html[data-style=cozy] .col,html[data-style=cozy] .pcard,html[data-style=cozy] .ncard,html[data-style=cozy] .login form,html[data-style=cozy] dialog{box-shadow:var(--shadow-soft)}
+html[data-style=cozy] .ov{grid-template-columns:minmax(0,1fr)}
+html[data-style=cozy] .ovr{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){html[data-style=cozy] .ovr{grid-template-columns:minmax(0,1fr)}}
+</style>
+
 <script>
 {
 const STATUSES=["To Do","In Progress","Blocked","Done"];
 const STAGES=["Idea","Prefeasibility","Prototype / Bench Test","Field Pilot","Ongoing / Ops","Done"];
-const STAGE_C=["#5d7fa3","#ffd27a","#ffb36b","#8fd3ff","#c7a6ff","#6fe3b4"];
-const AREA_C={"Energy Harvesting":"#ffb36b","Campus & Lab":"#6fe3b4","Power Systems":"#8fd3ff","Sustainability":"#d6b98c","AI & Digital":"#c7a6ff","Storage":"#ff8fc0"};
-const PR_C={High:"#ff5c8a",Medium:"#ffd27a",Low:"#a9c1dc"};
+const STAGE_C=[0,1,2,3,4,5].map(i=>"var(--stage-"+i+")");
+const AREA_C={"Energy Harvesting":"var(--area-1)","Campus & Lab":"var(--area-2)","Power Systems":"var(--area-3)","Sustainability":"var(--area-4)","AI & Digital":"var(--area-5)","Storage":"var(--area-6)"};
+const PR_C={High:"var(--pink)",Medium:"var(--amber)",Low:"var(--mute)"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const day0=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
@@ -346,7 +443,7 @@ const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+Stri
 const fmt=d=>d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
 const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const nextThu=()=>{const t=day0();let n=(4-t.getDay()+7)%7;if(n===0)n=7;return addD(t,n)};
-const areaC=p=>(p&&AREA_C[p.area])||"#8fd3ff";
+const areaC=p=>(p&&AREA_C[p.area])||"var(--sky)";
 
 let S={me:null,team:[],tasks:[],projects:[]},P={},tab="overview",boardFilter=null,areaSel="";
 
@@ -367,7 +464,7 @@ async function load(){
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
-    fillSelects();render();loadNews();loadActivity();
+    fillSelects();render();loadNews();loadActivity();quotesInit(d.me.email);
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
     if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
@@ -393,7 +490,7 @@ function render(){
   $("nBoard").textContent=o.length;$("nProj").textContent=S.projects.length;$("nMine").textContent=mine.length;
   $("nLate").hidden=!late.length;$("nLate").textContent=late.length;
   $("headline").textContent=o.length?`${o.length} open tasks${late.length?` · ${late.length} overdue`:""}${blk.length?` · ${blk.length} blocked`:""}`:"Innovation Center work board";
-  renderOverview(o,late,week,blk);renderBoard();renderProjects();renderTimeline(o);renderMine(mine);renderAdmin();
+  renderOverview(o,late,week,blk);renderQuote();renderBoard();renderProjects();renderTimeline(o);renderMine(mine);renderAdmin();
 }
 
 function renderOverview(o,late,week,blk){
@@ -443,11 +540,11 @@ function renderProjects(){
     ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${/skill/i.test(p.name+" "+p.area)?`<button class="add" data-addp="${esc(p.id)}" data-kind="Training">+ Training</button><button class="add" data-addp="${esc(p.id)}" data-kind="Reading">+ Reading</button>`:`<button class="add" data-addp="${esc(p.id)}">+ Add task</button>`}<button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
 }
-const OWN_C=["#8fd3ff","#ffd27a","#c7a6ff","#6fe3b4","#ff8fc0","#ffb36b"];
+const OWN_C=[0,1,2,3,4,5].map(i=>"var(--own-"+i+")");
 function ownC(n){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;return OWN_C[h%OWN_C.length]}
 function initials(owners){if(!owners||!owners.length)return`<span class="ini none" title="No owner">?</span>`;
   const sh=owners.slice(0,3).map(n=>`<span class="ini" style="background:${ownC(n)}" title="${esc(n)}">${esc(n.trim().slice(0,1).toUpperCase())}</span>`).join("");
-  return sh+(owners.length>3?`<span class="ini" style="background:#a9c1dc" title="${esc(owners.slice(3).join(", "))}">+${owners.length-3}</span>`:"")}
+  return sh+(owners.length>3?`<span class="ini" style="background:var(--mute)" title="${esc(owners.slice(3).join(", "))}">+${owners.length-3}</span>`:"")}
 function taskTable(ts){
   if(!ts.length)return`<div class="empty">No tasks yet.</div>`;
   const rk=t=>[t.status==="Done"?1:0,t.d?t.d.getTime():9e15];
@@ -475,7 +572,7 @@ function renderMine(mine){
 }
 
 // login
-function showLogin(){$("login").hidden=false;try{const e=localStorage.getItem("icwb-email");if(e)$("lE").value=e}catch(_){}setTimeout(()=>($("lE").value?$("lP"):$("lE")).focus(),50)}
+function showLogin(){quotesReset();$("login").hidden=false;try{const e=localStorage.getItem("icwb-email");if(e)$("lE").value=e}catch(_){}setTimeout(()=>($("lE").value?$("lP"):$("lE")).focus(),50)}
 $("lf").addEventListener("submit",async e=>{
   e.preventDefault();$("lBtn").disabled=true;$("lMsg").textContent="Signing in…";
   try{await api("login",{method:"POST",body:{email:$("lE").value.trim(),password:$("lP").value}});
@@ -487,9 +584,9 @@ $("lf").addEventListener("submit",async e=>{
 $("btnOut").addEventListener("click",async()=>{try{await api("logout",{method:"POST",body:{}})}catch(_){}try{localStorage.removeItem("icwb-cache")}catch(_){}S={me:null,team:[],tasks:[],projects:[]};render();showLogin()});
 
 // tabs
-function go(t,push=true){tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}
+function go(t,push=true){if(t==="mine"&&curStyle()==="cozy"){t="overview";push=true}tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}
 $("tabs").addEventListener("click",e=>{const b=e.target.closest(".tab");if(b)go(b.dataset.tab)});
-$("tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...document.querySelectorAll(".tab")],i=bs.findIndex(b=>b.dataset.tab===tab),n=bs[(i+(e.key==="ArrowRight"?1:-1)+bs.length)%bs.length];go(n.dataset.tab);n.focus()});
+$("tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...document.querySelectorAll(".tab:not([hidden])")],i=bs.findIndex(b=>b.dataset.tab===tab),n=bs[(i+(e.key==="ArrowRight"?1:-1)+bs.length)%bs.length];go(n.dataset.tab);n.focus()});
 addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(document.getElementById("v-"+h))go(h,false)});
 document.querySelectorAll(".kpi").forEach(b=>b.addEventListener("click",()=>{const f=b.dataset.f;boardFilter=f?{label:"Status: "+f,fn:t=>t.status===f}:null;renderBoard();go(b.dataset.go)}));
 $("btnFix").addEventListener("click",()=>{boardFilter={label:"Missing owner or date",fn:t=>t.status!=="Done"&&(!t.owner||!t.d)};renderBoard();go("board")});
@@ -664,12 +761,118 @@ $("pDel").addEventListener("click",async()=>{
   catch(e){setProjects(before);toast("Not deleted: "+e.message)}
 });
 
+// settings: style (Modern or Cozy) and quotes
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+const rootEl=document.documentElement;
+const curStyle=()=>rootEl.dataset.style==="cozy"?"cozy":"modern";
+const curMode=()=>{if(rootEl.dataset.mode)return rootEl.dataset.mode;const m=LS.get("icwb-mode");if(m==="light"||m==="dark")return m;try{return matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(e){return"dark"}};
+function setStyle(s,m){
+  if(s==="cozy"){const md=m||curMode();rootEl.dataset.style="cozy";rootEl.dataset.mode=md;LS.set("icwb-mode",md)}
+  else{delete rootEl.dataset.style;delete rootEl.dataset.mode}
+  LS.set("icwb-style",s);applyLayout();renderSettings();
+}
+// Cozy moves the My tasks content (one set of elements, no copy) into the Overview and hides its tab; Modern puts it back.
+function applyLayout(){
+  const c=curStyle()==="cozy",dst=c?$("mineSlot"):$("v-mine");
+  if($("mineBody").parentNode!==dst)dst.appendChild($("mineBody"));
+  $("tabMine").hidden=c;$("attnPanel").hidden=c;
+  if(c&&tab==="mine")go("overview");
+}
+const STARTER_QUOTES=[
+  {id:"q-01",text:"Premature optimization is the root of all evil.",author:"Donald Knuth"},
+  {id:"q-02",text:"Make it work, make it right, make it fast.",author:"Kent Beck"},
+  {id:"q-03",text:"Simplicity is the ultimate sophistication.",author:null},
+  {id:"q-04",text:"If you can't explain it simply, you don't understand it well enough.",author:null},
+  {id:"q-05",text:"The best way to predict the future is to invent it.",author:"Alan Kay"},
+  {id:"q-06",text:"Well begun is half done.",author:"Aristotle"},
+  {id:"q-07",text:"Teaching is the highest form of understanding.",author:"Aristotle"},
+  {id:"q-08",text:"What we learn with pleasure we never forget.",author:"Alfred Mercier"},
+  {id:"q-09",text:"Done is better than perfect.",author:"Sheryl Sandberg"},
+  {id:"q-10",text:"A journey of a thousand miles begins with a single step.",author:"Lao Tzu"}];
+// Q.state: idle (signed out) | loading | ready | error. Q.where: cloud (KV on the server) | local (this browser only).
+// Q.saved is false while the person is still looking at the starter set. A saved empty list stays empty.
+let Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};
+const qKey=e=>"icwb-quotes:"+e;
+const showQ=()=>LS.get("icwb-showquote")!=="0";
+const cleanQ=l=>(Array.isArray(l)?l:[]).filter(q=>q&&typeof q.id==="string"&&typeof q.text==="string"&&q.text.trim()).map(q=>({id:q.id,text:q.text,author:typeof q.author==="string"&&q.author?q.author:null}));
+function dailyQuote(list,now=new Date()){
+  if(!list||!list.length)return null;
+  const s=[...list].sort((a,b)=>a.id.localeCompare(b.id));
+  return s[Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5)%s.length]; // local calendar day
+}
+function renderQuote(){
+  const q=Q.state==="ready"&&showQ()?dailyQuote(Q.list):null;$("quote").hidden=!q;
+  if(q)$("quote").innerHTML=`<blockquote>“${esc(q.text)}”</blockquote>${q.author?`<figcaption>${esc(q.author)}</figcaption>`:""}`;
+}
+function quotesReset(){Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};renderQuote();renderSettings()}
+async function quotesInit(email,force){
+  if(!email||(!force&&Q.email===email&&Q.state!=="error"))return;
+  Q={email,list:null,where:"",saved:false,state:"loading",msg:"",edit:"",busy:false};renderQuote();renderSettings();
+  try{
+    const r=await api("quotes");if(Q.email!==email)return;
+    Q.where="cloud";Q.saved=Array.isArray(r.quotes);Q.list=Q.saved?cleanQ(r.quotes):STARTER_QUOTES.map(q=>({...q}));Q.state="ready";
+  }catch(e){
+    if(Q.email!==email)return;
+    if(e.status===501){ // the server has no PREFS storage: keep quotes in this browser
+      const raw=LS.get(qKey(email));let l=null;try{l=raw===null?null:cleanQ(JSON.parse(raw))}catch(_){}
+      Q.where="local";Q.saved=l!==null;Q.list=l||STARTER_QUOTES.map(q=>({...q}));Q.state="ready";
+    }else{Q.state="error";Q.msg="Couldn't load your quotes: "+(e.message||"network error")}
+  }
+  renderQuote();renderSettings();
+}
+// Saves the whole list. On any failure the list on screen and in storage stay as they were.
+async function quotesSave(list){
+  if(Q.state!=="ready"||Q.busy)return false;
+  const em=Q.email,clean=list.map(q=>({id:q.id,text:q.text,author:q.author||null}));let ok=false;
+  Q.busy=true;Q.msg="";renderSettings();
+  try{
+    if(Q.where==="cloud"){const r=await api("quotes",{method:"PUT",body:{quotes:clean}});if(Q.email===em)Q.list=cleanQ(r.quotes)}
+    else{if(!LS.set(qKey(em),JSON.stringify(clean)))throw new Error("this browser blocked saving");if(Q.email===em)Q.list=clean}
+    ok=true;if(Q.email===em)Q.saved=true;
+  }catch(e){if(Q.email===em)Q.msg="Not saved: "+e.message}
+  if(Q.email===em){Q.busy=false;renderQuote();renderSettings()}
+  return ok&&Q.email===em;
+}
+function renderSettings(){
+  const st=curStyle(),md=curMode(),pk=l=>l.map(([v,t,on])=>`<button type="button" data-v="${v}" aria-pressed="${on}">${esc(t)}</button>`).join("");
+  $("stylePick").innerHTML=pk([["modern","Modern",st==="modern"],["cozy","Cozy",st==="cozy"]]);
+  $("modeRow").hidden=st!=="cozy";$("modePick").innerHTML=pk([["light","Light",md==="light"],["dark","Dark",md==="dark"]]);
+  $("qShow").checked=showQ();
+  const ok=Q.state==="ready";$("qAdd").hidden=!ok;$("qBtn").disabled=Q.busy;$("qMsg").textContent=ok?Q.msg:"";
+  $("qNote").textContent=Q.state==="loading"?"Loading your quotes…":!ok?"":(Q.where==="local"?"Quotes are saved in this browser only: this server has no cloud storage for them yet. ":"Saved to your account, so they follow you to any device. ")+(Q.saved?"":"These are starter quotes. Add, edit or delete any to start your own list.");
+  $("qList").innerHTML=Q.state==="error"?`<div class="msg" role="alert">${esc(Q.msg)}</div><button type="button" data-qa="retry">Try again</button>`
+    :!ok?"":Q.list.length?Q.list.map(q=>Q.edit===q.id
+      ?`<div class="qrow"><input class="qe" aria-label="Quote text" maxlength="500" value="${esc(q.text)}"><input class="qa" aria-label="Author" maxlength="120" placeholder="Author" value="${esc(q.author||"")}"><button type="button" class="pri" data-qa="save" data-qid="${esc(q.id)}"${Q.busy?" disabled":""}>Save</button><button type="button" data-qa="cancel" data-qid="${esc(q.id)}">Cancel</button></div>`
+      :`<div class="qrow"><span class="qt"><em>“${esc(q.text)}”</em>${q.author?` <span class="mute">— ${esc(q.author)}</span>`:""}</span><button type="button" class="ghost" data-qa="edit" data-qid="${esc(q.id)}">Edit</button><button type="button" class="ghost danger" data-qa="del" data-qid="${esc(q.id)}">Delete</button></div>`).join("")
+    :`<div class="empty">No quotes. The Overview stays without one until you add a quote.</div>`;
+}
+$("stylePick").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)setStyle(b.dataset.v)});
+$("modePick").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)setStyle("cozy",b.dataset.v)});
+$("qShow").addEventListener("change",()=>{LS.set("icwb-showquote",$("qShow").checked?"1":"0");renderQuote()});
+$("qList").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-qa]");if(!b)return;const a=b.dataset.qa,id=b.dataset.qid;
+  if(a==="retry"){quotesInit(Q.email,true);return}
+  if(Q.state!=="ready"||Q.busy)return;
+  if(a==="edit"||a==="cancel"){Q.edit=a==="edit"?id:"";Q.msg="";renderSettings();return}
+  if(a==="del"){const prev=Q.list;if(await quotesSave(prev.filter(q=>q.id!==id)))toast("Quote deleted",()=>quotesSave(prev));return}
+  if(a==="save"){const row=b.closest(".qrow"),text=row.querySelector(".qe").value.trim(),au=row.querySelector(".qa").value.trim();
+    if(!text){Q.msg="A quote can't be empty.";renderSettings();return}
+    if(await quotesSave(Q.list.map(q=>q.id===id?{id,text,author:au||null}:q))){Q.edit="";renderSettings();toast("Quote saved")}}
+});
+$("qAdd").addEventListener("submit",async e=>{
+  e.preventDefault();if(Q.state!=="ready"||Q.busy)return;
+  const text=$("qNew").value.trim(),au=$("qAuth").value.trim();if(!text)return;
+  if(Q.list.length>=200){Q.msg="You can keep up to 200 quotes.";renderSettings();return}
+  let n=0;Q.list.forEach(q=>{const m=/^q-(\d+)$/.exec(q.id);if(m)n=Math.max(n,+m[1])});
+  if(await quotesSave([...Q.list,{id:"q-"+String(n+1).padStart(2,"0"),text,author:au||null}])){$("qNew").value="";$("qAuth").value="";toast("Quote added")}
+});
+
 $("btnRefresh").addEventListener("click",load);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 
 let start=location.hash.slice(1);try{start=start||localStorage.getItem("icwb-tab")||""}catch(e){}
 go(document.getElementById("v-"+start)?start:"overview",false);
-render();load();setInterval(()=>{if(!document.hidden)load()},120000);
+applyLayout();renderSettings();render();load();setInterval(()=>{if(!document.hidden)load()},120000);
 }
 </script>
 </body>

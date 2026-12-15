@@ -10,5 +10,6 @@
     "ACTIVITY_DS": "436deac2-2315-8196-a4ac-000b82546b37",
     "TEAM_DS": "436deac2-2315-81d1-bf8e-000b8952fb88"
   },
+  "kv_namespaces": [{ "binding": "PREFS" }],
   "keep_vars": true
 }
