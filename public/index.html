@@ -325,6 +325,9 @@ main{padding:28px 0 100px}
     <div class="panel"><h2>Quotes</h2>
       <label class="sw"><input type="checkbox" id="qShow" role="switch">Show the daily quote</label>
       <p class="small mute" id="qNote" style="margin:10px 0 4px"></p>
+      <div id="qList"></div>
+      <form class="qadd" id="qAdd" hidden><input id="qNew" maxlength="500" placeholder="New quote" aria-label="New quote" autocomplete="off"><input class="qa" id="qAuth" maxlength="120" placeholder="Author (optional)" aria-label="Author (optional)" autocomplete="off"><button class="pri" id="qBtn">Add</button></form>
+      <div class="msg" id="qMsg" role="status"></div>
     </div>
   </div>
 </section>
@@ -461,7 +464,7 @@ async function load(){
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
-    fillSelects();render();loadNews();loadActivity();quoteInit();
+    fillSelects();render();loadNews();loadActivity();quotesInit(d.me.email);
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
     if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
@@ -569,7 +572,7 @@ function renderMine(mine){
 }
 
 // login
-function showLogin(){quoteReset();$("login").hidden=false;try{const e=localStorage.getItem("icwb-email");if(e)$("lE").value=e}catch(_){}setTimeout(()=>($("lE").value?$("lP"):$("lE")).focus(),50)}
+function showLogin(){quotesReset();$("login").hidden=false;try{const e=localStorage.getItem("icwb-email");if(e)$("lE").value=e}catch(_){}setTimeout(()=>($("lE").value?$("lP"):$("lE")).focus(),50)}
 $("lf").addEventListener("submit",async e=>{
   e.preventDefault();$("lBtn").disabled=true;$("lMsg").textContent="Signing in…";
   try{await api("login",{method:"POST",body:{email:$("lE").value.trim(),password:$("lP").value}});
@@ -581,7 +584,7 @@ $("lf").addEventListener("submit",async e=>{
 $("btnOut").addEventListener("click",async()=>{try{await api("logout",{method:"POST",body:{}})}catch(_){}try{localStorage.removeItem("icwb-cache")}catch(_){}S={me:null,team:[],tasks:[],projects:[]};render();showLogin()});
 
 // tabs
-function go(t,push=true){tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}
+function go(t,push=true){if(t==="mine"&&curStyle()==="cozy"){t="overview";push=true}tab=t;document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));if(push&&location.hash!=="#"+t)history.replaceState(null,"","#"+t);try{localStorage.setItem("icwb-tab",t)}catch(e){}}
 $("tabs").addEventListener("click",e=>{const b=e.target.closest(".tab");if(b)go(b.dataset.tab)});
 $("tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...document.querySelectorAll(".tab:not([hidden])")],i=bs.findIndex(b=>b.dataset.tab===tab),n=bs[(i+(e.key==="ArrowRight"?1:-1)+bs.length)%bs.length];go(n.dataset.tab);n.focus()});
 addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(document.getElementById("v-"+h))go(h,false)});
@@ -768,33 +771,101 @@ function setStyle(s,m){
   else{delete rootEl.dataset.style;delete rootEl.dataset.mode}
   LS.set("icwb-style",s);applyLayout();renderSettings();
 }
-// Cozy only changes the look; every tab, panel and button stays and works the same.
-function applyLayout(){}
-// Daily quote: a new one every day, fetched live from the web (ZenQuotes.io) through /api/quote. Nothing is saved.
-let QT={state:"idle",q:null,day:""};
+// Cozy moves the My tasks content (one set of elements, no copy) into the Overview and hides its tab; Modern puts it back.
+function applyLayout(){
+  const c=curStyle()==="cozy",dst=c?$("mineSlot"):$("v-mine");
+  if($("mineBody").parentNode!==dst)dst.appendChild($("mineBody"));
+  $("tabMine").hidden=c;$("attnPanel").hidden=c;
+  if(c&&tab==="mine")go("overview");
+}
+const STARTER_QUOTES=[
+  {id:"q-01",text:"Premature optimization is the root of all evil.",author:"Donald Knuth"},
+  {id:"q-02",text:"Make it work, make it right, make it fast.",author:"Kent Beck"},
+  {id:"q-03",text:"Simplicity is the ultimate sophistication.",author:null},
+  {id:"q-04",text:"If you can't explain it simply, you don't understand it well enough.",author:null},
+  {id:"q-05",text:"The best way to predict the future is to invent it.",author:"Alan Kay"},
+  {id:"q-06",text:"Well begun is half done.",author:"Aristotle"},
+  {id:"q-07",text:"Teaching is the highest form of understanding.",author:"Aristotle"},
+  {id:"q-08",text:"What we learn with pleasure we never forget.",author:"Alfred Mercier"},
+  {id:"q-09",text:"Done is better than perfect.",author:"Sheryl Sandberg"},
+  {id:"q-10",text:"A journey of a thousand miles begins with a single step.",author:"Lao Tzu"}];
+// Q.state: idle (signed out) | loading | ready | error. Q.where: cloud (KV on the server) | local (this browser only).
+// Q.saved is false while the person is still looking at the starter set. A saved empty list stays empty.
+let Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};
+const qKey=e=>"icwb-quotes:"+e;
 const showQ=()=>LS.get("icwb-showquote")!=="0";
-const qDay=()=>new Date().toISOString().slice(0,10);
-async function quoteInit(){
-  if(QT.state==="loading"||(QT.state==="ready"&&QT.day===qDay()))return;
-  QT={state:"loading",q:null,day:qDay()};
-  try{const r=await api("quote");QT={state:r&&r.text?"ready":"none",q:r,day:qDay()}}catch(e){QT={state:"error",q:null,day:qDay()}}
+const cleanQ=l=>(Array.isArray(l)?l:[]).filter(q=>q&&typeof q.id==="string"&&typeof q.text==="string"&&q.text.trim()).map(q=>({id:q.id,text:q.text,author:typeof q.author==="string"&&q.author?q.author:null}));
+function dailyQuote(list,now=new Date()){
+  if(!list||!list.length)return null;
+  const s=[...list].sort((a,b)=>a.id.localeCompare(b.id));
+  return s[Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5)%s.length]; // local calendar day
+}
+function renderQuote(){
+  const q=Q.state==="ready"&&showQ()?dailyQuote(Q.list):null;$("quote").hidden=!q;
+  if(q)$("quote").innerHTML=`<blockquote>“${esc(q.text)}”</blockquote>${q.author?`<figcaption>${esc(q.author)}</figcaption>`:""}`;
+}
+function quotesReset(){Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};renderQuote();renderSettings()}
+async function quotesInit(email,force){
+  if(!email||(!force&&Q.email===email&&Q.state!=="error"))return;
+  Q={email,list:null,where:"",saved:false,state:"loading",msg:"",edit:"",busy:false};renderQuote();renderSettings();
+  try{
+    const r=await api("quotes");if(Q.email!==email)return;
+    Q.where="cloud";Q.saved=Array.isArray(r.quotes);Q.list=Q.saved?cleanQ(r.quotes):STARTER_QUOTES.map(q=>({...q}));Q.state="ready";
+  }catch(e){
+    if(Q.email!==email)return;
+    if(e.status===501){ // the server has no PREFS storage: keep quotes in this browser
+      const raw=LS.get(qKey(email));let l=null;try{l=raw===null?null:cleanQ(JSON.parse(raw))}catch(_){}
+      Q.where="local";Q.saved=l!==null;Q.list=l||STARTER_QUOTES.map(q=>({...q}));Q.state="ready";
+    }else{Q.state="error";Q.msg="Couldn't load your quotes: "+(e.message||"network error")}
+  }
   renderQuote();renderSettings();
 }
-function quoteReset(){QT={state:"idle",q:null,day:""};renderQuote();renderSettings()}
-function renderQuote(){
-  const q=QT.state==="ready"&&showQ()?QT.q:null;$("quote").hidden=!q;
-  if(q)$("quote").innerHTML=`<blockquote>“${esc(q.text)}”</blockquote>${q.author?`<figcaption>${esc(q.author)}</figcaption>`:""}<div class="small mute" style="margin-top:6px">Quote of the day from <a href="https://zenquotes.io/" target="_blank" rel="noopener">ZenQuotes</a></div>`;
+// Saves the whole list. On any failure the list on screen and in storage stay as they were.
+async function quotesSave(list){
+  if(Q.state!=="ready"||Q.busy)return false;
+  const em=Q.email,clean=list.map(q=>({id:q.id,text:q.text,author:q.author||null}));let ok=false;
+  Q.busy=true;Q.msg="";renderSettings();
+  try{
+    if(Q.where==="cloud"){const r=await api("quotes",{method:"PUT",body:{quotes:clean}});if(Q.email===em)Q.list=cleanQ(r.quotes)}
+    else{if(!LS.set(qKey(em),JSON.stringify(clean)))throw new Error("this browser blocked saving");if(Q.email===em)Q.list=clean}
+    ok=true;if(Q.email===em)Q.saved=true;
+  }catch(e){if(Q.email===em)Q.msg="Not saved: "+e.message}
+  if(Q.email===em){Q.busy=false;renderQuote();renderSettings()}
+  return ok&&Q.email===em;
 }
 function renderSettings(){
   const st=curStyle(),md=curMode(),pk=l=>l.map(([v,t,on])=>`<button type="button" data-v="${v}" aria-pressed="${on}">${esc(t)}</button>`).join("");
   $("stylePick").innerHTML=pk([["modern","Modern",st==="modern"],["cozy","Cozy",st==="cozy"]]);
   $("modeRow").hidden=st!=="cozy";$("modePick").innerHTML=pk([["light","Light",md==="light"],["dark","Dark",md==="dark"]]);
   $("qShow").checked=showQ();
-  $("qNote").textContent="A different quote every day, picked from the web (ZenQuotes.io). Quotes aren't saved anywhere."+(QT.state==="error"?" Today's quote couldn't be reached; it will try again later.":"");
+  const ok=Q.state==="ready";$("qAdd").hidden=!ok;$("qBtn").disabled=Q.busy;$("qMsg").textContent=ok?Q.msg:"";
+  $("qNote").textContent=Q.state==="loading"?"Loading your quotes…":!ok?"":(Q.where==="local"?"Quotes are saved in this browser only: this server has no cloud storage for them yet. ":"Saved to your account, so they follow you to any device. ")+(Q.saved?"":"These are starter quotes. Add, edit or delete any to start your own list.");
+  $("qList").innerHTML=Q.state==="error"?`<div class="msg" role="alert">${esc(Q.msg)}</div><button type="button" data-qa="retry">Try again</button>`
+    :!ok?"":Q.list.length?Q.list.map(q=>Q.edit===q.id
+      ?`<div class="qrow"><input class="qe" aria-label="Quote text" maxlength="500" value="${esc(q.text)}"><input class="qa" aria-label="Author" maxlength="120" placeholder="Author" value="${esc(q.author||"")}"><button type="button" class="pri" data-qa="save" data-qid="${esc(q.id)}"${Q.busy?" disabled":""}>Save</button><button type="button" data-qa="cancel" data-qid="${esc(q.id)}">Cancel</button></div>`
+      :`<div class="qrow"><span class="qt"><em>“${esc(q.text)}”</em>${q.author?` <span class="mute">— ${esc(q.author)}</span>`:""}</span><button type="button" class="ghost" data-qa="edit" data-qid="${esc(q.id)}">Edit</button><button type="button" class="ghost danger" data-qa="del" data-qid="${esc(q.id)}">Delete</button></div>`).join("")
+    :`<div class="empty">No quotes. The Overview stays without one until you add a quote.</div>`;
 }
 $("stylePick").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)setStyle(b.dataset.v)});
 $("modePick").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)setStyle("cozy",b.dataset.v)});
 $("qShow").addEventListener("change",()=>{LS.set("icwb-showquote",$("qShow").checked?"1":"0");renderQuote()});
+$("qList").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-qa]");if(!b)return;const a=b.dataset.qa,id=b.dataset.qid;
+  if(a==="retry"){quotesInit(Q.email,true);return}
+  if(Q.state!=="ready"||Q.busy)return;
+  if(a==="edit"||a==="cancel"){Q.edit=a==="edit"?id:"";Q.msg="";renderSettings();return}
+  if(a==="del"){const prev=Q.list;if(await quotesSave(prev.filter(q=>q.id!==id)))toast("Quote deleted",()=>quotesSave(prev));return}
+  if(a==="save"){const row=b.closest(".qrow"),text=row.querySelector(".qe").value.trim(),au=row.querySelector(".qa").value.trim();
+    if(!text){Q.msg="A quote can't be empty.";renderSettings();return}
+    if(await quotesSave(Q.list.map(q=>q.id===id?{id,text,author:au||null}:q))){Q.edit="";renderSettings();toast("Quote saved")}}
+});
+$("qAdd").addEventListener("submit",async e=>{
+  e.preventDefault();if(Q.state!=="ready"||Q.busy)return;
+  const text=$("qNew").value.trim(),au=$("qAuth").value.trim();if(!text)return;
+  if(Q.list.length>=200){Q.msg="You can keep up to 200 quotes.";renderSettings();return}
+  let n=0;Q.list.forEach(q=>{const m=/^q-(\d+)$/.exec(q.id);if(m)n=Math.max(n,+m[1])});
+  if(await quotesSave([...Q.list,{id:"q-"+String(n+1).padStart(2,"0"),text,author:au||null}])){$("qNew").value="";$("qAuth").value="";toast("Quote added")}
+});
 
 $("btnRefresh").addEventListener("click",load);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});

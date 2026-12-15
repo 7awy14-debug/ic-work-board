@@ -235,18 +235,37 @@ function toProps(b, forCreate) {
   return props;
 }
 
-// Quote of the day, fetched live from ZenQuotes.io (free API; attribution shown on the page).
-// Nothing is stored: Cloudflare's normal HTTP cache keeps the response for up to an hour.
-async function quoteOfDay() {
+// Personal quotes, one list per signed-in person, kept in the PREFS KV namespace.
+// The key comes from the session email only. Not written to the Activity log.
+async function quotes(env, request, email, method) {
+  if (!env.PREFS) return json({ error: "Quotes can't be saved on the server yet." }, 501);
+  const key = "quotes:" + email;
   try {
-    const r = await fetch("https://zenquotes.io/api/today", { cf: { cacheTtl: 3600, cacheEverything: true } });
-    if (!r.ok) throw new Error("status " + r.status);
-    const d = await r.json();
-    const q = Array.isArray(d) && d[0];
-    if (!q || typeof q.q !== "string" || !q.q.trim() || /too many requests/i.test(q.q)) throw new Error("no quote");
-    return json({ text: q.q.trim().slice(0, 500), author: typeof q.a === "string" ? q.a.trim().slice(0, 120) : null, source: "https://zenquotes.io/" });
+    if (method === "GET") {
+      const raw = await env.PREFS.get(key);
+      return json({ quotes: raw === null || raw === undefined ? null : JSON.parse(raw) }); // null = never saved
+    }
+    let b;
+    try { b = await request.json(); } catch (_) { return json({ error: "Bad request" }, 400); }
+    const bad = (msg) => json({ error: msg }, 400);
+    if (!b || !Array.isArray(b.quotes)) return bad("Quotes must be a list");
+    if (b.quotes.length > 200) return bad("At most 200 quotes");
+    const list = [], ids = new Set();
+    for (const q of b.quotes) {
+      if (!q || typeof q !== "object") return bad("Bad quote");
+      const id = q.id, t = typeof q.text === "string" ? q.text.trim() : "";
+      if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || ids.has(id)) return bad("Bad quote id");
+      if (t.length < 1 || t.length > 500) return bad("Each quote needs 1 to 500 characters");
+      let a = q.author === undefined || q.author === null ? null : q.author;
+      if (a !== null && typeof a !== "string") return bad("Bad author");
+      if (a !== null) { a = a.trim() || null; if (a && a.length > 120) return bad("Author is at most 120 characters"); }
+      ids.add(id);
+      list.push({ id, text: t, author: a });
+    }
+    await env.PREFS.put(key, JSON.stringify(list));
+    return json({ quotes: list });
   } catch (e) {
-    return json({ error: "Couldn't reach today's quote" }, 502);
+    return json({ error: "Couldn't reach quote storage" }, 502);
   }
 }
 
@@ -297,7 +316,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
     res.headers.append("Set-Cookie", cookie("", 0));
     return res;
   }
-  if (route === "quote" && method === "GET") return quoteOfDay();
+  if (route === "quotes" && (method === "GET" || method === "PUT")) return quotes(env, request, email, method);
   const me = { email, name: TEAM[email].name, admin: !!TEAM[email].admin };
   const later = (p) => { const q = Promise.resolve(p).catch(() => {}); if (waitUntil) waitUntil(q); return q; };
   const log = (kind, item, action, details) => env.ACTIVITY_DS ? later(notion(env, "/pages", "POST", {

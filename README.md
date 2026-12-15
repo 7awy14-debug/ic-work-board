@@ -25,12 +25,19 @@ Login is built in: each team member signs in with their work email and a persona
 | `PROJECTS_DS` | `42fdeac2-2315-81a4-86be-000bb7516970` | Text |
 | `PW_MOSTAFA`, `PW_ABDULLAH`, `PW_JANA` | each person's password (at least 8 characters) | **Secret** |
 
-## Settings tab and the daily quote
+## Settings tab and quotes
 
-The last tab, **Settings**, is open to everyone and changes only how the board looks for that person.
+The last tab, **Settings**, is open to everyone.
 
-- **Style**: Modern (the default) or Cozy, with Light or Dark for Cozy. Cozy changes the look only (colours, fonts, spacing); every tab, panel and button works the same. Saved in this browser only.
-- **Daily quote**: one quote per day at the top of Overview, fetched live from [ZenQuotes](https://zenquotes.io/) (a switch hides it). Quotes are not saved anywhere.
+- **Style**: Modern (the default) or Cozy, with Light or Dark for Cozy. Saved in this browser only.
+- **Quotes**: one quote per day at the top of Overview (a switch hides it). Each person keeps their own list: add, edit and delete. Until someone saves a list they see a starter set of 10.
+
+Quotes are stored in a Cloudflare KV namespace bound as `PREFS` (declared in `wrangler.jsonc` without an `id`). One-time setup:
+
+1. Deploy with Wrangler 4 or later, which creates the namespace for the binding automatically. Or create one yourself (`wrangler kv namespace create PREFS`) and put the printed `id` next to `"binding": "PREFS"` in `wrangler.jsonc`.
+2. On Cloudflare Pages, add a KV namespace binding named `PREFS` in the project's Functions settings instead.
+
+Without `PREFS` the API answers `501` and the page keeps quotes in the browser (per signed-in email), saying so in Settings.
 
 ## Adding a team member
 
@@ -46,4 +53,5 @@ To reset a password, edit that person's secret in Cloudflare.
 - `PATCH /api/tasks/:id`: updates any of the fields above
 - `DELETE /api/tasks/:id`: moves the task to Notion's trash
 - `POST /api/tasks/:id/restore`: brings it back from the trash
-- `GET /api/quote`: today's quote as `{text, author, source}` (`502` if ZenQuotes can't be reached)
+- `GET /api/quotes`: the signed-in person's quotes as `{quotes: [...]}`, or `{quotes: null}` if never saved (`501` if `PREFS` is not bound)
+- `PUT /api/quotes`: replaces that list. Body `{quotes: [{id, text, author}]}`: at most 200, text 1-500 characters, author up to 120 or `null`
