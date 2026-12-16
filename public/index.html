@@ -326,7 +326,7 @@ main{padding:28px 0 100px}
       <label class="sw"><input type="checkbox" id="qShow" role="switch">Show the daily quote</label>
       <p class="small mute" id="qNote" style="margin:10px 0 4px"></p>
       <div id="qList"></div>
-      <form class="qadd" id="qAdd" hidden><input id="qNew" maxlength="500" placeholder="New quote" aria-label="New quote" autocomplete="off"><input class="qa" id="qAuth" maxlength="120" placeholder="Author (optional)" aria-label="Author (optional)" autocomplete="off"><button class="pri" id="qBtn">Add</button></form>
+      <form class="qadd" id="qAdd" hidden><input id="qNew" maxlength="500" placeholder="New quote" aria-label="New quote" autocomplete="off"><input class="qa" id="qAuth" maxlength="120" placeholder="Who said it?" aria-label="Who said it?" autocomplete="off"><button class="pri" id="qBtn">Add</button></form>
       <div class="msg" id="qMsg" role="status"></div>
     </div>
   </div>
@@ -781,8 +781,8 @@ function applyLayout(){
 const STARTER_QUOTES=[
   {id:"q-01",text:"Premature optimization is the root of all evil.",author:"Donald Knuth"},
   {id:"q-02",text:"Make it work, make it right, make it fast.",author:"Kent Beck"},
-  {id:"q-03",text:"Simplicity is the ultimate sophistication.",author:null},
-  {id:"q-04",text:"If you can't explain it simply, you don't understand it well enough.",author:null},
+  {id:"q-03",text:"Simplicity is the ultimate sophistication.",author:"Attributed to Leonardo da Vinci"},
+  {id:"q-04",text:"If you can't explain it simply, you don't understand it well enough.",author:"Attributed to Albert Einstein"},
   {id:"q-05",text:"The best way to predict the future is to invent it.",author:"Alan Kay"},
   {id:"q-06",text:"Well begun is half done.",author:"Aristotle"},
   {id:"q-07",text:"Teaching is the highest form of understanding.",author:"Aristotle"},
@@ -794,6 +794,7 @@ const STARTER_QUOTES=[
 let Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};
 const qKey=e=>"icwb-quotes:"+e;
 const showQ=()=>LS.get("icwb-showquote")!=="0";
+const whoSaid=q=>{if(q.author)return q.author;const s=STARTER_QUOTES.find(x=>x.id===q.id&&x.text===q.text);return s&&s.author||"Unknown"};
 const cleanQ=l=>(Array.isArray(l)?l:[]).filter(q=>q&&typeof q.id==="string"&&typeof q.text==="string"&&q.text.trim()).map(q=>({id:q.id,text:q.text,author:typeof q.author==="string"&&q.author?q.author:null}));
 function dailyQuote(list,now=new Date()){
   if(!list||!list.length)return null;
@@ -802,7 +803,7 @@ function dailyQuote(list,now=new Date()){
 }
 function renderQuote(){
   const q=Q.state==="ready"&&showQ()?dailyQuote(Q.list):null;$("quote").hidden=!q;
-  if(q)$("quote").innerHTML=`<blockquote>“${esc(q.text)}”</blockquote>${q.author?`<figcaption>${esc(q.author)}</figcaption>`:""}`;
+  if(q)$("quote").innerHTML=`<blockquote>“${esc(q.text)}”</blockquote><figcaption>— ${esc(whoSaid(q))}</figcaption>`;
 }
 function quotesReset(){Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};renderQuote();renderSettings()}
 async function quotesInit(email,force){
@@ -843,7 +844,7 @@ function renderSettings(){
   $("qList").innerHTML=Q.state==="error"?`<div class="msg" role="alert">${esc(Q.msg)}</div><button type="button" data-qa="retry">Try again</button>`
     :!ok?"":Q.list.length?Q.list.map(q=>Q.edit===q.id
       ?`<div class="qrow"><input class="qe" aria-label="Quote text" maxlength="500" value="${esc(q.text)}"><input class="qa" aria-label="Author" maxlength="120" placeholder="Author" value="${esc(q.author||"")}"><button type="button" class="pri" data-qa="save" data-qid="${esc(q.id)}"${Q.busy?" disabled":""}>Save</button><button type="button" data-qa="cancel" data-qid="${esc(q.id)}">Cancel</button></div>`
-      :`<div class="qrow"><span class="qt"><em>“${esc(q.text)}”</em>${q.author?` <span class="mute">— ${esc(q.author)}</span>`:""}</span><button type="button" class="ghost" data-qa="edit" data-qid="${esc(q.id)}">Edit</button><button type="button" class="ghost danger" data-qa="del" data-qid="${esc(q.id)}">Delete</button></div>`).join("")
+      :`<div class="qrow"><span class="qt"><em>“${esc(q.text)}”</em> <span class="mute">— ${esc(whoSaid(q))}</span></span><button type="button" class="ghost" data-qa="edit" data-qid="${esc(q.id)}">Edit</button><button type="button" class="ghost danger" data-qa="del" data-qid="${esc(q.id)}">Delete</button></div>`).join("")
     :`<div class="empty">No quotes. The Overview stays without one until you add a quote.</div>`;
 }
 $("stylePick").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)setStyle(b.dataset.v)});
