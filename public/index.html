@@ -209,6 +209,9 @@ main{padding:28px 0 100px}
 .pcard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px;border-top:5px solid var(--c);display:flex;flex-direction:column;gap:10px}
 .pcard h3{margin:0;font-size:18px;line-height:1.25}
 .ptag{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.ptag span{border-radius:999px;padding:1px 9px;background:var(--wash7)}
+.pg10{display:inline-flex;gap:2px;align-items:center;vertical-align:middle}.pg10 i{width:7px;height:10px;border-radius:2px;background:var(--wash8);display:inline-block}.pg10 i.on{background:var(--ok)}.pg10 b{font-weight:500;font-size:12px;color:var(--mute);margin-left:6px;min-width:32px;font-variant-numeric:tabular-nums}
+.pg10.big{gap:4px}.pg10.big button{width:26px;height:22px;border-radius:5px;border:1px solid var(--line);background:var(--wash8);padding:0;min-height:0;cursor:pointer}.pg10.big button.on{background:var(--ok);border-color:transparent}.pg10.big button:disabled{cursor:not-allowed;opacity:.6}.pg10.big b{font-size:15px;color:var(--ink,inherit);margin-left:10px}
+td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:12px;padding-left:4px}.tt td.ow{padding-left:4px;padding-right:4px}.tt td.pgc{padding-left:2px;padding-right:2px}.tt td.pgc .pg10 i{width:4px;height:9px}.tt td.pgc .pg10{gap:1px;flex-wrap:wrap;width:50px}.tt td.pgc .pg10 b{margin:2px 0 0;min-width:0;width:100%;font-size:11px}}td.pgc .pg10.edit i{cursor:pointer}
 .prog{height:8px;border-radius:4px;background:var(--wash8);overflow:hidden}.prog i{display:block;height:100%;background:var(--ok)}
 .pcard .list li{font-size:14px;padding:7px 0}
 .pcard .next{font-size:14px;color:var(--mute)}
@@ -354,6 +357,7 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
   <h2 id="dlgT">New task</h2>
   <div class="f"><label for="xT">What needs doing?</label><input id="xT" required maxlength="300" autocomplete="off"></div>
   <p class="small mute" id="defaults" style="margin:-4px 0 12px"></p>
+  <div class="f"><label>Progress</label><div class="pg10 big" id="xPg" role="group" aria-label="Progress from 0 to 10"></div><div class="small mute" id="xPgNote" style="margin-top:4px"></div></div>
   <details id="more"><summary>Project, owner, due date, priority…</summary>
     <div class="f"><label for="xP">Project</label><select id="xP"></select></div>
     <div class="row2">
@@ -512,9 +516,13 @@ function boardList(){
   const q=$("q").value.trim().toLowerCase(),fp=$("fProj").value,fo=$("fOwner").value;
   return S.tasks.filter(t=>(!q||t.title.toLowerCase().includes(q)||(t.notes||"").toLowerCase().includes(q))&&(!fp||t.projectId===fp)&&(!fo||(fo==="__none"?!(t.owners||[]).length:(t.owners||[]).includes(fo)))&&(!boardFilter||boardFilter.fn(t)));
 }
+// Progress: 0–10 steps shown as 0–100%. Done counts as 100%.
+const prog=t=>t.status==="Done"?10:(typeof t.progress==="number"?t.progress:0);
+const canProg=t=>!!S.me&&(S.me.admin||!(t.owners||[]).length||(t.owners||[]).includes(S.me.name));
+function pgBar(t,edit){const v=prog(t);return `<span class="pg10${edit?" edit":""}" title="${v*10}% done${edit?" — click to update":""}"${edit?` data-pgid="${esc(t.id)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${edit?` data-pgv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span>`}
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
-  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
+  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div style="margin:6px 0 2px">${pgBar(t,false)}</div><div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
   ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
   ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
   ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
@@ -532,10 +540,10 @@ function renderProjects(){
   $("areaf").innerHTML=[["","All areas"],...areas.map(a=>[a,a])].map(([v,l])=>`<button data-area="${esc(v)}" aria-pressed="${areaSel===v}">${esc(l)}</button>`).join("");
   const ps=S.projects.filter(p=>!areaSel||p.area===areaSel).sort((a,b)=>STAGES.indexOf(b.stage)-STAGES.indexOf(a.stage));
   $("pgrid").innerHTML=ps.length?ps.map(p=>{const ts=S.tasks.filter(t=>t.projectId===p.id),done=ts.filter(t=>t.status==="Done").length,op=ts.filter(t=>t.status!=="Done");
-    const pct=ts.length?Math.round(done/ts.length*100):0;
+    const pct=ts.length?Math.round(ts.reduce((a,t)=>a+prog(t),0)/ts.length*10):0;
     return `<article class="pcard" style="--c:${areaC(p)}"><div class="ptag"><span>${esc(p.stage)}</span>${p.area?`<span style="color:${areaC(p)}">${esc(p.area)}</span>`:""}</div>
     <h3>${esc(p.name)}</h3>
-    <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
+    <div><div class="small mute" style="display:flex;justify-content:space-between"><span>${done} of ${ts.length} tasks done · overall progress</span><span>${pct}%</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>
     ${taskTable(ts)}
     ${p.nextStep?`<div class="next">Next step: ${esc(p.nextStep)}</div>`:""}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${/skill/i.test(p.name+" "+p.area)?`<button class="add" data-addp="${esc(p.id)}" data-kind="Training">+ Training</button><button class="add" data-addp="${esc(p.id)}" data-kind="Reading">+ Reading</button>`:`<button class="add" data-addp="${esc(p.id)}">+ Add task</button>`}<button class="add ghost" data-editp="${esc(p.id)}">Edit project</button></div></article>`}).join(""):`<div class="empty">No projects yet.</div>`;
@@ -553,8 +561,8 @@ function taskTable(ts){
     const st=t.status==="In Progress"?`<span class="st ip">In progress</span>`:t.status==="Blocked"?`<span class="st bk">Blocked</span>`:"";
     return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""}${t.canEdit===false?` disabled title="Only the owners or Mostafa can change this"`:""} aria-label="Mark ${esc(t.title)} done"></td>
       <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}</td>
-      <td class="ow">${initials(t.owners)}</td><td class="du r ${dc}">${t.d?esc(done?fmt(t.d):dueTxt(t.d)):"—"}</td></tr>`}).join("");
-  return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
+      <td class="pgc">${pgBar(t,!done&&canProg(t))}</td><td class="ow">${initials(t.owners)}</td><td class="du r ${dc}">${t.d?esc(done?fmt(t.d):dueTxt(t.d)):"—"}</td></tr>`}).join("");
+  return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Progress</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function renderTimeline(o){
   const T=day0(),dow=(T.getDay()+1)%7,wk0=addD(T,-dow); // weeks start Saturday
@@ -639,19 +647,30 @@ function openDlg(id,pre={}){
   ["xT","xP","xS","xR","xRp","xD","xN"].forEach(id=>$(id).disabled=ro);$("btnSave").hidden=ro;
   $("dlgT").textContent=t?(ro?"Task":"Edit task"):"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
+  dlgPg=t?(typeof t.progress==="number"?t.progress:0):0;const pgOK=!ro&&(!t||canProg(t));drawPg(pgOK);
+  $("xPgNote").textContent=!pgOK?"Only the task's owners can update its progress.":t&&t.status==="Done"?"Done tasks count as 100%.":"Click a block: each one is 10%.";
   $("btnDel").hidden=!t||ro;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
   $("more").open=!!t;if(ro)$("xMsg").textContent="View only: just the owners or Mostafa can change this task.";
   $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(pday(v.due))}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
 }
+let dlgPg=0;
+function drawPg(ok){$("xPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<dlgPg?"on":""}" aria-label="${(i+1)*10}%"${ok?"":" disabled"}></button>`).join("")+`<b>${dlgPg*10}%</b>`;$("xPg").dataset.ok=ok?"1":""}
+$("xPg").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b||b.disabled)return;const v=+b.dataset.v;dlgPg=dlgPg===v?v-1:v;drawPg(true)});
+// Quick update from a project card: owners click a block in the task's progress bar.
+document.addEventListener("click",async e=>{const i=e.target.closest(".pg10.edit [data-pgv]");if(!i)return;e.preventDefault();e.stopPropagation();
+  const id=i.closest("[data-pgid]").dataset.pgid,t=S.tasks.find(x=>x.id===id);if(!t)return;
+  const v=+i.dataset.pgv,nv=prog(t)===v?v-1:v,ch={progress:nv};if(nv>0&&t.status==="To Do")ch.status="In Progress";
+  await patch(id,ch,`Progress: ${nv*10}%`)},true);
 $("btnAdd").addEventListener("click",()=>openDlg(null));
 $("btnCancel").addEventListener("click",()=>$("dlg").close());
 $("frm").addEventListener("submit",async e=>{
   e.preventDefault();const b={title:$("xT").value.trim(),projectId:$("xP").value,status:$("xS").value,priority:$("xR").value,owners:[...$("xO").querySelectorAll("input:checked")].map(i=>i.value),due:$("xD").value,notes:$("xN").value,repeat:$("xRp").value};
+  if($("xPg").dataset.ok){if(editing?dlgPg!==(typeof editing.progress==="number"?editing.progress:0):dlgPg>0){b.progress=dlgPg;if(dlgPg>0&&b.status==="To Do")b.status="In Progress"}}
   if(!b.title){$("xMsg").textContent="Give the task a name.";return}
   $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
   try{
-    if(editing){const ch={};Object.keys(b).forEach(k=>{if(k==="owners"?(editing.owners||[]).join("|")!==b.owners.join("|"):(editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
+    if(editing){const ch={};Object.keys(b).forEach(k=>{if(k==="progress"?true:k==="owners"?(editing.owners||[]).join("|")!==b.owners.join("|"):(editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
     else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.canEdit=true;t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
   }catch(err){$("xMsg").textContent="Not saved: "+err.message}
   finally{$("btnSave").disabled=false}

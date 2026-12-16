@@ -124,6 +124,7 @@ function toTask(pg) {
     due: p.Due && p.Due.date ? p.Due.date.start.slice(0, 10) : "",
     notes: text(p.Notes),
     repeat: sel(p.Repeat),
+    progress: p.Progress && typeof p.Progress.number === "number" ? Math.max(0, Math.min(10, Math.round(p.Progress.number))) : null,
     createdBy: text(p["Created by"]),
     projectId: p.Project && p.Project.relation && p.Project.relation[0] ? p.Project.relation[0].id : "",
     edited: pg.last_edited_time,
@@ -225,6 +226,10 @@ function toProps(b, forCreate) {
   if (b.repeat !== undefined) {
     if (b.repeat && !["Weekly", "Monthly"].includes(b.repeat)) throw Object.assign(new Error("Unknown repeat"), { status: 400 });
     props.Repeat = { select: b.repeat ? { name: b.repeat } : null };
+  }
+  if (b.progress !== undefined) {
+    if (b.progress !== null && !(Number.isInteger(b.progress) && b.progress >= 0 && b.progress <= 10)) throw Object.assign(new Error("Progress must be a whole number from 0 to 10"), { status: 400 });
+    props.Progress = { number: b.progress };
   }
   if (b.notes !== undefined) {
     props.Notes = { rich_text: b.notes ? [{ text: { content: String(b.notes).slice(0, 1900) } }] : [] };
@@ -332,10 +337,11 @@ export async function onRequest({ request, env, params, waitUntil }) {
   // Everyone can edit every task and change its owners (as before the admin role).
   const canEdit = () => true;
   const deny = (msg) => json({ error: msg }, 403);
-  const LABEL = { title: "name", status: "status", priority: "priority", owners: "owners", due: "due", notes: "notes", projectId: "project", repeat: "repeat" };
+  const LABEL = { title: "name", status: "status", priority: "priority", owners: "owners", due: "due", notes: "notes", projectId: "project", repeat: "repeat", progress: "progress" };
   const diff = (before, b) => Object.keys(b).filter((k) => LABEL[k]).map((k) => {
-    const a = k === "owners" ? (before.owners || []).join(", ") : before[k] || "";
-    const z = k === "owners" ? (b.owners || []).join(", ") : b[k] || "";
+    const pc = (v) => (typeof v === "number" ? v * 10 + "%" : "");
+    const a = k === "owners" ? (before.owners || []).join(", ") : k === "progress" ? pc(before.progress) : before[k] || "";
+    const z = k === "owners" ? (b.owners || []).join(", ") : k === "progress" ? pc(b.progress) : b[k] || "";
     if (a === z) return null;
     return k === "notes" || k === "projectId" ? `${LABEL[k]} changed` : `${LABEL[k]}: ${a || "—"} → ${z || "—"}`;
   }).filter(Boolean).join("; ");
@@ -401,6 +407,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const b = await request.json();
       const before = toTask(await notion(env, "/pages/" + m[1]));
       if (!canEdit(before)) return deny("You can only edit tasks you own or created. Ask Mostafa.");
+      // Progress is set by the task's owners (or the admin); a task with no owner is open to everyone.
+      if (b.progress !== undefined && b.progress !== before.progress && !me.admin && before.owners.length && !before.owners.includes(me.name)) return deny("Only the task's owners can update its progress.");
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
       const task = toTask(pg);
       const d = diff(before, b);
