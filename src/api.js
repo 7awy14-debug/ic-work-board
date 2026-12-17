@@ -109,6 +109,16 @@ async function queryAll(env, dataSourceId) {
   return out;
 }
 
+// Today's date in Cairo, YYYY-MM-DD.
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
+// Progress updates live in the task's Notion page body, one paragraph each:
+// bold header "📝 Update · YYYY-MM-DD · Name · 40%" then the text on the next line.
+const UPD = /^📝 Update · (\d{4}-\d{2}-\d{2}) · ([^·\n]+?)(?: · (\d{1,3})%)?\n([\s\S]*)$/;
+function toUpdate(bl) {
+  if (bl.type !== "paragraph" || !bl.paragraph) return null;
+  const m = (bl.paragraph.rich_text || []).map((t) => t.plain_text).join("").match(UPD);
+  return m ? { id: bl.id, date: m[1], who: m[2].trim(), pct: m[3] ? +m[3] : null, text: m[4].trim(), at: bl.created_time } : null;
+}
 const text = (p) => (p && (p.title || p.rich_text) || []).map((t) => t.plain_text).join("");
 const sel = (p) => (p && (p.select || p.status) ? (p.select || p.status).name : "");
 
@@ -125,6 +135,8 @@ function toTask(pg) {
     notes: text(p.Notes),
     repeat: sel(p.Repeat),
     progress: p.Progress && typeof p.Progress.number === "number" ? Math.max(0, Math.min(10, Math.round(p.Progress.number))) : null,
+    completed: p.Completed && p.Completed.date ? p.Completed.date.start.slice(0, 10) : "",
+    lastUpdate: p["Last update"] && p["Last update"].date ? p["Last update"].date.start.slice(0, 10) : "",
     createdBy: text(p["Created by"]),
     projectId: p.Project && p.Project.relation && p.Project.relation[0] ? p.Project.relation[0].id : "",
     edited: pg.last_edited_time,
@@ -397,6 +409,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const props = toProps(b, true);
       if (!props.Status) props.Status = { status: { name: "To Do" } };
       props["Created by"] = { rich_text: [{ text: { content: me.name } }] };
+      if (b.status === "Done") props.Completed = { date: { start: today() } };
       const pg = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: props });
       const task = toTask(pg);
       log("Task added", task.title, `Added “${task.title}”`, `owners: ${task.owners.join(", ") || "—"}; due: ${task.due || "—"}`);
@@ -409,7 +422,9 @@ export async function onRequest({ request, env, params, waitUntil }) {
       if (!canEdit(before)) return deny("You can only edit tasks you own or created. Ask Mostafa.");
       // Progress is set by the task's owners (or the admin); a task with no owner is open to everyone.
       if (b.progress !== undefined && b.progress !== before.progress && !me.admin && before.owners.length && !before.owners.includes(me.name)) return deny("Only the task's owners can update its progress.");
-      const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: toProps(b, false) });
+      const pp = toProps(b, false);
+      if (b.status !== undefined && b.status !== before.status) pp.Completed = { date: b.status === "Done" ? { start: today() } : null };
+      const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: pp });
       const task = toTask(pg);
       const d = diff(before, b);
       if (d) log("Task edited", task.title, b.status && b.status !== before.status ? `Moved “${task.title}” to ${b.status}` : `Edited “${task.title}”`, d);
@@ -433,6 +448,41 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { in_trash: true });
       log("Task deleted", before.title, `Deleted “${before.title}”`, "In Notion's trash for 30 days");
       return json({ ok: true, id: pg.id });
+    }
+    const um = route.match(/^tasks\/([0-9a-f-]{32,36})\/updates$/i);
+    if (um && method === "GET") {
+      const r = await notion(env, `/blocks/${um[1]}/children?page_size=100`);
+      const updates = (r.results || []).map(toUpdate).filter(Boolean).reverse();
+      return json({ updates });
+    }
+    if (um && method === "POST") {
+      const b = await request.json();
+      const t = String(b.text || "").trim().slice(0, 1800);
+      if (!t) return json({ error: "Write what changed first." }, 400);
+      const before = toTask(await notion(env, "/pages/" + um[1]));
+      const canProg = me.admin || !before.owners.length || before.owners.includes(me.name);
+      let progress = null;
+      if (b.progress !== undefined && b.progress !== null && b.progress !== before.progress) {
+        if (!(Number.isInteger(b.progress) && b.progress >= 0 && b.progress <= 10)) return json({ error: "Progress must be a whole number from 0 to 10" }, 400);
+        if (!canProg) return deny("Only the task's owners can update its progress.");
+        progress = b.progress;
+      }
+      const shown = progress !== null ? progress : before.status === "Done" ? 10 : before.progress;
+      const day = today();
+      const head = `📝 Update · ${day} · ${me.name}${typeof shown === "number" ? ` · ${shown * 10}%` : ""}`;
+      const res = await notion(env, `/blocks/${um[1]}/children`, "PATCH", {
+        children: [{ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: head }, annotations: { bold: true } }, { type: "text", text: { content: "\n" + t } }] } }],
+      });
+      const props = { "Last update": { date: { start: day } } };
+      if (progress !== null) {
+        props.Progress = { number: progress };
+        if (progress > 0 && before.status === "To Do") props.Status = { status: { name: "In Progress" } };
+      }
+      const pg = await notion(env, "/pages/" + um[1], "PATCH", { properties: props });
+      const task = toTask(pg);
+      log("Task edited", task.title, `Update on “${task.title}”`, (progress !== null ? `progress: ${before.progress === null ? "—" : before.progress * 10 + "%"} → ${progress * 10}%; ` : "") + t.slice(0, 300));
+      const added = (res.results || []).map(toUpdate).filter(Boolean)[0] || { date: day, who: me.name, pct: typeof shown === "number" ? shown * 10 : null, text: t };
+      return json({ update: added, task: { ...task, canEdit: true } });
     }
     const rs = route.match(/^tasks\/([0-9a-f-]{32,36})\/restore$/i);
     if (rs && method === "POST") {
