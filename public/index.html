@@ -79,7 +79,7 @@ main{padding:28px 0 100px}
       <div class="who"><span class="av" id="av">·</span><span id="meName">Signing in…</span><span class="em" id="meEmail"></span><span class="live"><span class="dot" id="dot"></span><span id="liveT">Connecting</span></span></div>
       <h1 id="headline" style="margin-top:10px">Innovation Center work board</h1>
     </div>
-    <div style="display:flex;gap:8px"><button id="btnRefresh">Refresh</button><button class="ghost" id="btnOut">Sign out</button></div>
+    <div style="display:flex;gap:8px;position:relative"><button class="ghost bell" id="btnBell" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">🔔<span class="bn" id="bellN" hidden>0</span></button><button id="btnRefresh">Refresh</button><button class="ghost" id="btnOut">Sign out</button><div class="npanel" id="nPanel" hidden role="dialog" aria-label="Notifications"><h3>Team updates <button class="ghost" id="nClose" style="min-height:32px;font-size:13px">Close</button></h3><ul id="nList"></ul></div></div>
   </div>
 </div></header>
 <style>
@@ -136,6 +136,7 @@ main{padding:28px 0 100px}
 #mineSlot:empty{display:none}
 </style>
 <section class="view" id="v-overview" role="tabpanel">
+  <div class="nbanner" id="nBanner" hidden><span id="nBannerT"></span><button class="pri" id="nBannerB">See updates</button></div>
   <figure class="panel quote" id="quote" hidden></figure>
   <div class="kpis">
     <button class="kpi" data-go="board"><span class="small mute">Open tasks</span><b id="kOpen">–</b></button>
@@ -213,6 +214,14 @@ main{padding:28px 0 100px}
 .pg10{display:inline-flex;gap:2px;align-items:center;vertical-align:middle}.pg10 i{width:7px;height:10px;border-radius:2px;background:var(--wash8);display:inline-block}.pg10 i.on{background:var(--ok)}.pg10 b{font-weight:500;font-size:12px;color:var(--mute);margin-left:6px;min-width:32px;font-variant-numeric:tabular-nums}
 .pg10.big{gap:4px}.pg10.big button{width:26px;height:22px;border-radius:5px;border:1px solid var(--line);background:var(--wash8);padding:0;min-height:0;cursor:pointer}.pg10.big button.on{background:var(--ok);border-color:transparent}.pg10.big button:disabled{cursor:not-allowed;opacity:.6}.pg10.big b{font-size:15px;color:var(--ink,inherit);margin-left:10px}
 td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:12px;padding-left:4px}.tt td.ow{padding-left:4px;padding-right:4px}.tt td.pgc{padding-left:2px;padding-right:2px}.tt td.pgc .pg10 i{width:4px;height:9px}.tt td.pgc .pg10{gap:1px;flex-wrap:wrap;width:50px}.tt td.pgc .pg10 b{margin:2px 0 0;min-width:0;width:100%;font-size:11px}}td.pgc .pg10.edit i{cursor:pointer}
+.bell{position:relative;min-width:44px;padding:0 12px;font-size:18px}.bn{position:absolute;top:2px;right:0;min-width:20px;height:20px;border-radius:999px;background:var(--pink);color:#fff;font-size:12px;font-weight:700;line-height:20px;padding:0 5px;text-align:center}
+.npanel{position:absolute;right:0;top:calc(100% + 8px);width:min(420px,92vw);max-height:70vh;overflow:auto;z-index:50;background:var(--bg2);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:14px}
+@media(max-width:700px){.npanel{position:fixed;left:4vw;right:4vw;top:70px;width:auto}}
+.npanel h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.npanel ul{list-style:none;margin:0;padding:0}.npanel li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:10px 8px;border-radius:10px;cursor:pointer}
+.npanel li:hover{background:var(--wash8)}.npanel li.new{background:rgba(143,211,255,.08)}.npanel li.new .nt::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sky);margin-right:6px}
+.npanel .nt{font-size:14px}.npanel .nx{font-size:13px;color:var(--mute);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.npanel .nw{font-size:12px;color:var(--mute);margin-top:2px}
+.nbanner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(143,211,255,.1);border:1px solid rgba(143,211,255,.35)}
 .ulink{background:none;border:0;padding:2px 0 0;min-height:0;font-size:12px;color:var(--sky);cursor:pointer}.ulink:hover{text-decoration:underline}
 .due.done,.tt td.du.done{color:var(--ok)}
 #udlg{width:min(560px,94vw)}#uList{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto}
@@ -485,7 +494,7 @@ async function load(){
     $("meName").textContent=d.me.name;$("meEmail").textContent=d.me.email;$("av").textContent=(d.me.name||"?").slice(0,1).toUpperCase();
     live("ok","Live from Notion · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
     try{localStorage.setItem("icwb-cache",JSON.stringify(d))}catch(e){}
-    fillSelects();render();loadNews();loadActivity();quotesInit(d.me.email);
+    fillSelects();render();loadNews();loadActivity();loadNotes();quotesInit(d.me.email);
   }catch(e){
     live("err",e.status===401?"Please sign in again":e.status===403?"Your email isn't on the team list":"Couldn't reach Notion — showing last saved view");
     if(e.status!==401&&!S.me){try{const c=JSON.parse(localStorage.getItem("icwb-cache")||"null");if(c){S=c;P=Object.fromEntries(c.projects.map(p=>[p.id,p]));S.tasks.forEach(t=>{t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null});fillSelects();render()}}catch(_){}}
@@ -689,6 +698,27 @@ document.addEventListener("click",async e=>{const i=e.target.closest(".pg10.edit
   const id=i.closest("[data-pgid]").dataset.pgid,t=S.tasks.find(x=>x.id===id);if(!t)return;
   const v=+i.dataset.pgv,nv=prog(t)===v?v-1:v,ch={progress:nv};if(nv>0&&t.status==="To Do")ch.status="In Progress";
   await patch(id,ch,`Progress: ${nv*10}%`)},true);
+// Notifications: updates teammates posted on tasks, shown only here on the board.
+let NOTES={items:[],seenUntil:""};
+const isNew=n=>!NOTES.seenUntil||n.when>NOTES.seenUntil;
+async function loadNotes(){try{NOTES=await api("notifications");renderNotes()}catch(_){}}
+function renderNotes(){
+  const unread=NOTES.items.filter(isNew).length;
+  $("bellN").hidden=!unread;$("bellN").textContent=unread>9?"9+":unread;$("btnBell").title=unread?`${unread} new update${unread>1?"s":""} from the team`:"No new updates";
+  const who=[...new Set(NOTES.items.filter(isNew).map(n=>n.who))];
+  $("nBanner").hidden=!unread;$("nBannerT").textContent=unread?`🔔 ${unread} new update${unread>1?"s":""} from ${who.join(", ")} since you last looked.`:"";
+  $("nList").innerHTML=NOTES.items.length?NOTES.items.map(n=>`<li class="${isNew(n)?"new":""}" data-nref="${esc(n.ref||"")}"><span>${initials([n.who])}</span><div><div class="nt"><b>${esc(n.who)}</b> updated <b>${esc(n.title)}</b>${n.pct!=null?` · ${n.pct}%`:""}</div><div class="nx">${esc(n.text)}</div><div class="nw">${esc(ago(n.when))}</div></div></li>`).join(""):`<li class="mute" style="cursor:default;display:block">No updates from the team in the last 14 days.</li>`;
+}
+async function openNotes(){
+  $("nPanel").hidden=false;$("btnBell").setAttribute("aria-expanded","true");renderNotes();
+  if(NOTES.items.some(isNew)){try{const r=await api("notifications/seen",{method:"POST",body:{}});setTimeout(()=>{NOTES.seenUntil=r.seenUntil;$("bellN").hidden=true;$("nBanner").hidden=true},4000)}catch(_){}}
+}
+function closeNotes(){$("nPanel").hidden=true;$("btnBell").setAttribute("aria-expanded","false");renderNotes()}
+$("btnBell").addEventListener("click",e=>{e.stopPropagation();$("nPanel").hidden?openNotes():closeNotes()});
+$("nClose").addEventListener("click",e=>{e.stopPropagation();closeNotes()});
+$("nBannerB").addEventListener("click",e=>{e.stopPropagation();window.scrollTo({top:0,behavior:"smooth"});openNotes()});
+$("nList").addEventListener("click",e=>{const li=e.target.closest("[data-nref]");if(!li)return;e.stopPropagation();const id=li.dataset.nref;closeNotes();if(id&&S.tasks.some(t=>t.id===id))openUpd(id);else toast("That task was deleted or moved")});
+document.addEventListener("click",e=>{if(!$("nPanel").hidden&&!e.target.closest("#nPanel,#btnBell"))closeNotes()});
 // Progress updates: a running log per task, saved in the task's Notion page.
 let updTask=null,uPg=0,uPgOK=false;
 function drawUPg(){$("uPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<uPg?"on":""}" aria-label="${(i+1)*10}%"${uPgOK?"":" disabled"}></button>`).join("")+`<b>${uPg*10}%</b>`}

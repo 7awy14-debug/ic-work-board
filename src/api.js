@@ -24,7 +24,7 @@ async function teamState(env, fresh) {
   if (!env.TEAM_DS) return removedCache;
   if (!fresh && Date.now() - removedCache.at < 20000) return removedCache;
   try {
-    const rows = (await queryAll(env, env.TEAM_DS)).map((pg) => ({ id: pg.id, email: String(pg.properties.Email && pg.properties.Email.email || "").toLowerCase(), status: sel(pg.properties.Status) || "Active" }));
+    const rows = (await queryAll(env, env.TEAM_DS)).map((pg) => ({ id: pg.id, email: String(pg.properties.Email && pg.properties.Email.email || "").toLowerCase(), status: sel(pg.properties.Status) || "Active", seen: pg.properties["Seen until"] && pg.properties["Seen until"].date ? pg.properties["Seen until"].date.start : "" }));
     removedCache = { at: Date.now(), rows, set: new Set(rows.filter((r) => r.status === "Removed" && !(TEAM[r.email] && TEAM[r.email].admin)).map((r) => r.email)) };
   } catch (_) { /* keep the last known list */ }
   return removedCache;
@@ -336,7 +336,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
   if (route === "quotes" && (method === "GET" || method === "PUT")) return quotes(env, request, email, method);
   const me = { email, name: TEAM[email].name, admin: !!TEAM[email].admin };
   const later = (p) => { const q = Promise.resolve(p).catch(() => {}); if (waitUntil) waitUntil(q); return q; };
-  const log = (kind, item, action, details) => env.ACTIVITY_DS ? later(notion(env, "/pages", "POST", {
+  const log = (kind, item, action, details, ref) => env.ACTIVITY_DS ? later(notion(env, "/pages", "POST", {
     parent: { type: "data_source_id", data_source_id: env.ACTIVITY_DS },
     properties: {
       Action: { title: [{ text: { content: String(action).slice(0, 200) } }] },
@@ -344,6 +344,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       Kind: { select: { name: kind } },
       Item: { rich_text: [{ text: { content: String(item || "").slice(0, 300) } }] },
       Details: { rich_text: details ? [{ text: { content: String(details).slice(0, 1900) } }] : [] },
+      ...(ref ? { Ref: { rich_text: [{ text: { content: String(ref).slice(0, 100) } }] } } : {}),
     },
   })) : null;
   // Everyone can edit every task and change its owners (as before the admin role).
@@ -391,6 +392,35 @@ export async function onRequest({ request, env, params, waitUntil }) {
         sorts: [{ timestamp: "created_time", direction: "descending" }],
       });
       return json({ news: r.results.map(toNews) });
+    }
+    // In-board notifications: updates other people posted on tasks (last 14 days).
+    if (route === "notifications" && method === "GET") {
+      if (!env.ACTIVITY_DS) return json({ items: [], seenUntil: "" });
+      const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const [r, ts] = await Promise.all([
+        notion(env, `/data_sources/${env.ACTIVITY_DS}/query`, "POST", {
+          page_size: 60,
+          filter: { and: [{ property: "Kind", select: { equals: "Task update" } }, { timestamp: "created_time", created_time: { on_or_after: since } }] },
+          sorts: [{ timestamp: "created_time", direction: "descending" }],
+        }),
+        teamState(env, true),
+      ]);
+      const row = ts.rows.find((x) => x.email === email);
+      const items = r.results
+        .map((pg) => ({ id: pg.id, who: sel(pg.properties.Who), title: text(pg.properties.Item), action: text(pg.properties.Action), text: text(pg.properties.Details), ref: text(pg.properties.Ref), when: pg.created_time }))
+        .filter((x) => x.who !== me.name)
+        .slice(0, 40)
+        .map((x) => ({ ...x, pct: (x.action.match(/ · (\d{1,3})%$/) || [])[1] ? +x.action.match(/ · (\d{1,3})%$/)[1] : null }));
+      return json({ items, seenUntil: row ? row.seen : "" });
+    }
+    if (route === "notifications/seen" && method === "POST") {
+      const ts = await teamState(env, true);
+      const row = ts.rows.find((x) => x.email === email);
+      const now = new Date().toISOString();
+      if (row) await notion(env, "/pages/" + row.id, "PATCH", { properties: { "Seen until": { date: { start: now } } } });
+      else if (env.TEAM_DS) await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TEAM_DS }, properties: { Name: { title: [{ text: { content: me.name } }] }, Email: { email }, Status: { select: { name: "Active" } }, "Seen until": { date: { start: now } } } });
+      await teamState(env, true);
+      return json({ seenUntil: now });
     }
     if (route === "activity" && method === "GET") {
       if (!me.admin) return deny("Only the admin can see the activity log");
@@ -480,7 +510,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       }
       const pg = await notion(env, "/pages/" + um[1], "PATCH", { properties: props });
       const task = toTask(pg);
-      log("Task edited", task.title, `Update on “${task.title}”`, (progress !== null ? `progress: ${before.progress === null ? "—" : before.progress * 10 + "%"} → ${progress * 10}%; ` : "") + t.slice(0, 300));
+      log("Task update", task.title, `Update on “${task.title}”` + (typeof shown === "number" ? ` · ${shown * 10}%` : ""), t.slice(0, 1800), task.id);
       const added = (res.results || []).map(toUpdate).filter(Boolean)[0] || { date: day, who: me.name, pct: typeof shown === "number" ? shown * 10 : null, text: t };
       return json({ update: added, task: { ...task, canEdit: true } });
     }
