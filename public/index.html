@@ -153,6 +153,7 @@ main{padding:28px 0 100px}
       <div class="panel"><h2>Who's carrying what</h2><div id="load"></div></div>
     </div>
   </div>
+  <div class="panel" id="donePanel" style="margin-top:18px"><h2 style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">Done <span class="small mute" id="doneSum" style="font-weight:400"></span></h2><ul class="list" id="doneList"></ul></div>
 </section>
 
 <style>
@@ -527,6 +528,12 @@ function renderOverview(o,late,week,blk){
   $("stagebar").innerHTML=counts.map((n,i)=>n?`<i style="flex:${n};background:${STAGE_C[i]}" title="${esc(STAGES[i])}: ${n}"></i>`:"").join("");
   $("stageleg").innerHTML=counts.map((n,i)=>n?`<span style="--c:${STAGE_C[i]}">${esc(STAGES[i])} ${n}</span>`:"").join("");
   const w={};o.forEach(t=>{const ks=(t.owners&&t.owners.length)?t.owners:["No owner"];ks.forEach(k=>{w[k]=(w[k]||0)+1})});const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...ws.map(x=>x[1]));
+  // Done tasks, most recently closed first.
+  const dn=S.tasks.filter(t=>t.status==="Done").sort((a,b)=>(b.completed||"").localeCompare(a.completed||"")||(b.edited||"").localeCompare(a.edited||""));
+  const wk=iso(addD(day0(),-6)),thisWeek=dn.filter(t=>t.completed&&t.completed>=wk).length,shown=dn.slice(0,8);
+  $("doneSum").textContent=dn.length?`${dn.length} done · ${thisWeek} in the last 7 days`:"";
+  $("doneList").innerHTML=dn.length?shown.map(t=>`<li data-id="${esc(t.id)}"><span><span class="lt">✓ ${esc(t.title)}</span><br><span class="small mute">${esc(t.p?t.p.name:"No project")} · ${esc(t.owner||"no owner")}</span></span><span class="due done">${esc(t.completed?fmt(pday(t.completed)):"Done")}</span></li>`).join("")+(dn.length>shown.length?`<li class="mute" data-go="board" data-f="Done" style="cursor:pointer">See all ${dn.length} on the Board →</li>`:"")
+    :`<li class="mute" style="cursor:default">Nothing finished yet. Ticked tasks will show here with the day they were closed.</li>`;
   $("load").innerHTML=ws.length?ws.map(([k,n])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${n/mx*100}%;${k==="No owner"?"background:var(--amber)":""}"></i><em>${n}</em></div>`).join(""):`<div class="empty">No open tasks</div>`;
 }
 
@@ -648,6 +655,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("dialog"))return;
   const a=e.target.closest("[data-addp]");if(a){const k=a.dataset.kind;openDlg(null,{projectId:a.dataset.addp,title:k?k+": ":"",due:k?iso(addD(day0(),30)):""});return}
   const ep=e.target.closest("[data-editp]");if(ep){openProj(ep.dataset.editp);return}
+  const sd=e.target.closest("#doneList [data-go]");if(sd){boardFilter={label:"Status: Done",fn:t=>t.status==="Done"};renderBoard();go("board");return}
   const pj=e.target.closest("[data-proj]");if(pj){$("fProj").value=pj.dataset.proj;boardFilter=null;renderBoard();go("board");return}
   const el=e.target.closest("[data-id]");if(el&&!e.target.matches("input"))openDlg(el.dataset.id);
 });
