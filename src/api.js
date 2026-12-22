@@ -385,13 +385,18 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
     if (route === "news" && method === "GET") {
       if (!env.NEWS_DS) return json({ news: [] });
-      const since = new Date(Date.now() - 10 * 864e5).toISOString();
-      const r = await notion(env, `/data_sources/${env.NEWS_DS}/query`, "POST", {
-        page_size: 100,
-        filter: { timestamp: "created_time", created_time: { on_or_after: since } },
-        sorts: [{ timestamp: "created_time", direction: "descending" }],
-      });
-      return json({ news: r.results.map(toNews) });
+      // Today's stories plus the last 30 days, which the page keeps behind an "Old news" button.
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const out = [];
+      let cursor;
+      do {
+        const body = { page_size: 100, filter: { timestamp: "created_time", created_time: { on_or_after: since } }, sorts: [{ timestamp: "created_time", direction: "descending" }] };
+        if (cursor) body.start_cursor = cursor;
+        const r = await notion(env, `/data_sources/${env.NEWS_DS}/query`, "POST", body);
+        out.push(...r.results);
+        cursor = r.has_more && out.length < 400 ? r.next_cursor : null;
+      } while (cursor);
+      return json({ news: out.map(toNews) });
     }
     // In-board notifications: updates other people posted on tasks (last 14 days).
     if (route === "notifications" && method === "GET") {

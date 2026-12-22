@@ -319,6 +319,8 @@ td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:1
   <div class="seg" role="group" aria-label="News section"><button data-ns="Innovation & Research" aria-pressed="true">Innovation &amp; research</button><button data-ns="Economy & Finance" aria-pressed="false">Economy &amp; finance</button></div>
   <p class="small mute" id="newsNote" style="margin:4px 0 0">New stories are added every morning around 8:30. Summaries are written by Claude from public sources: open the source before acting on anything.</p>
   <div id="newsList"></div>
+  <div style="margin:4px 0 24px"><button class="ghost" id="btnOldNews" aria-expanded="false" hidden>Old news</button></div>
+  <div id="oldNewsList" hidden></div>
 </section>
 
 <style>
@@ -817,20 +819,28 @@ async function loadNews(){
   catch(e){if(e.status!==401)$("newsList").innerHTML=`<div class="empty">Couldn't load the news right now. Try Refresh.</div>`}
   finally{newsLoading=false}
 }
+let showOld=false;
+// Today's stories show as they are; older days stay behind the "Old news" button, each under its date.
 function renderNews(){
   if(!NEWS){$("newsList").innerHTML=`<div class="empty">Loading news…</div>`;return}
-  const T=iso(day0()),l=NEWS.filter(n=>n.section===newsSec);
-  const fresh=NEWS.filter(n=>(n.added||"").slice(0,10)===new Date().toISOString().slice(0,10)).length;
+  const T=iso(day0()),dayOf=n=>(n.added?iso(new Date(n.added)):"");
+  const l=NEWS.filter(n=>n.section===newsSec);
+  const fresh=NEWS.filter(n=>dayOf(n)===T).length;
   $("nNews").hidden=!fresh;$("nNews").textContent=fresh;
   const card=n=>`<article class="ncard"><div class="src">${n.region?`<span class="rg ${esc(n.region.split(" ")[0])}">${esc(n.region)}</span>`:""}<span>${esc(n.source||"")}</span>${n.published?`<span>· ${esc(pday(n.published).toLocaleDateString(undefined,{day:"numeric",month:"short"}))}</span>`:""}</div>
     <h3>${esc(n.headline)}</h3>${n.summary?`<p>${esc(n.summary)}</p>`:""}${n.why?`<div class="why">${esc(n.why)}</div>`:""}
     ${n.link?`<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">Read the source ↗</a>`:""}</article>`;
-  const byDay={};l.forEach(n=>{const k=(n.added||"").slice(0,10);(byDay[k]=byDay[k]||[]).push(n)});
+  const today=l.filter(n=>dayOf(n)===T),old=l.filter(n=>dayOf(n)!==T);
+  $("newsList").innerHTML=today.length?`<p class="nh">Today · ${today.length}</p><div class="ngrid">${today.map(card).join("")}</div>`
+    :`<div class="empty">Today's ${esc(newsSec.toLowerCase())} stories aren't in yet. They arrive every morning around 8:30.${old.length?" Earlier stories are under Old news.":""}</div>`;
+  const byDay={};old.forEach(n=>{const k=dayOf(n);(byDay[k]=byDay[k]||[]).push(n)});
   const days=Object.keys(byDay).sort().reverse();
-  $("newsList").innerHTML=days.length?days.map(k=>{const d=new Date(k+"T12:00:00");const lbl=k===new Date().toISOString().slice(0,10)?"Today":d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
-    return `<p class="nh">${esc(lbl)} · ${byDay[k].length}</p><div class="ngrid">${byDay[k].map(card).join("")}</div>`}).join("")
-    :`<div class="empty">No ${esc(newsSec.toLowerCase())} news yet. The first batch arrives with the next morning run.</div>`;
+  $("btnOldNews").hidden=!old.length;$("btnOldNews").textContent=showOld?`Hide old news`:`Old news (${old.length})`;$("btnOldNews").setAttribute("aria-expanded",showOld);
+  $("oldNewsList").hidden=!showOld||!old.length;
+  $("oldNewsList").innerHTML=showOld?days.map(k=>{const d=pday(k);const lbl=d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    return `<p class="nh">${esc(lbl)} · ${byDay[k].length}</p><div class="ngrid">${byDay[k].map(card).join("")}</div>`}).join(""):"";
 }
+$("btnOldNews").addEventListener("click",()=>{showOld=!showOld;renderNews();if(showOld)$("oldNewsList").scrollIntoView({behavior:"smooth",block:"start"})});
 document.querySelector(".seg").addEventListener("click",e=>{const b=e.target.closest("[data-ns]");if(!b)return;newsSec=b.dataset.ns;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderNews()});
 
 // projects
