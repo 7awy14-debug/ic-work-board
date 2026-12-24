@@ -225,6 +225,11 @@ td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:1
 .ppl{display:inline-flex;flex-direction:column;gap:3px}.ppr{display:inline-flex;align-items:center;gap:5px}.ppn{font-size:11px;font-weight:700;color:var(--mute);width:10px}
 .pg10.sm i{height:8px}.pg10.pedit i{cursor:pointer}.pg10.sm b{font-size:11px;min-width:28px}
 .ppbig{display:grid;gap:8px}.ppbig .row{display:flex;align-items:center;gap:10px}.ppbig .nm{width:84px;font-size:14px}
+#cdlg{width:min(560px,94vw)}#cList{list-style:none;margin:10px 0 0;padding:0;max-height:46vh;overflow:auto}
+#cList li{display:flex;align-items:center;gap:10px;padding:8px 4px;border-top:1px solid var(--line)}#cList li:first-child{border-top:0}
+#cList li label{flex:1;display:flex;gap:10px;align-items:center;cursor:pointer;overflow-wrap:anywhere}#cList input{width:20px;height:20px;min-height:auto;margin:0;accent-color:var(--ok);flex:none}
+#cList li.ok label span{text-decoration:line-through;color:var(--mute)}#cList .cdel{background:none;border:0;min-height:0;padding:4px 8px;color:var(--mute);font-size:18px;cursor:pointer}#cList .cdel:hover{color:var(--pink)}
+.cbar{display:flex;align-items:center;gap:10px}.cbar .prog{flex:1}.cadd{display:flex;gap:8px;align-items:flex-start}.cadd textarea{flex:1;min-height:48px}
 .ulink{background:none;border:0;padding:2px 0 0;min-height:0;font-size:12px;color:var(--sky);cursor:pointer}.ulink:hover{text-decoration:underline}
 .due.done,.tt td.du.done{color:var(--ok)}
 #udlg{width:min(560px,94vw)}#uList{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto}
@@ -392,7 +397,7 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
     <div class="f"><label for="xN">Notes</label><textarea id="xN" maxlength="1900"></textarea></div>
   </details>
   <div class="msg" id="xMsg"></div>
-  <div class="acts"><button type="button" class="ghost danger sp" id="btnDel" hidden>Delete</button><button type="button" class="ghost" id="btnUpd" hidden>📝 Updates</button><a class="small" id="xLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="btnCancel">Cancel</button><button class="pri" type="submit" id="btnSave">Save</button></div>
+  <div class="acts"><button type="button" class="ghost danger sp" id="btnDel" hidden>Delete</button><button type="button" class="ghost" id="btnUpd" hidden>📝 Updates</button><button type="button" class="ghost" id="btnChk" hidden>☑ Checklist</button><a class="small" id="xLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="btnCancel">Cancel</button><button class="pri" type="submit" id="btnSave">Save</button></div>
 </form></dialog>
 
 <dialog id="pdlg"><form id="pfrm" method="dialog">
@@ -405,6 +410,16 @@ details summary{cursor:pointer;color:var(--sky);margin:4px 0 12px;font-size:14px
   <div class="f"><label for="pX">Next step</label><textarea id="pX" maxlength="1900"></textarea></div>
   <div class="msg" id="pMsg"></div>
   <div class="acts"><button type="button" class="ghost danger sp" id="pDel" hidden>Delete project</button><a class="small" id="pLink" target="_blank" rel="noopener" hidden style="align-self:center;color:var(--sky);margin-right:8px">Open in Notion</a><button type="button" id="pCancel">Cancel</button><button class="pri" type="submit" id="pSave">Save</button></div>
+</form></dialog>
+
+<dialog id="cdlg"><form id="cfrm" method="dialog">
+  <h2 id="cT">Checklist</h2>
+  <p class="small mute" id="cSub" style="margin:-6px 0 12px"></p>
+  <div class="cbar"><div class="prog"><i id="cProg" style="width:0"></i></div><span class="small mute" id="cCount"></span></div>
+  <ul id="cList"></ul>
+  <div class="f" style="margin-top:12px"><label for="cX">Add items</label><div class="cadd"><textarea id="cX" rows="2" maxlength="3000" placeholder="One item per line, e.g.&#10;Drill bits set&#10;Safety goggles ×2"></textarea><button class="pri" type="submit" id="cAdd">Add</button></div></div>
+  <div class="msg" id="cMsg"></div>
+  <div class="acts"><button type="button" id="cClose">Close</button></div>
 </form></dialog>
 
 <dialog id="udlg"><form id="ufrm" method="dialog">
@@ -558,15 +573,15 @@ function boardList(){
 // Progress: 0–10 steps shown as 0–100%. Done counts as 100%.
 const prog=t=>t.status==="Done"?10:(typeof t.progress==="number"?t.progress:0);
 const canProg=t=>!!S.me&&(S.me.admin||!(t.owners||[]).length||(t.owners||[]).includes(S.me.name));
-// Shared trainings and readings (Skills project, several owners): each person tracks their own progress.
-const isPersonal=t=>!!(t&&t.p&&/^skills$/i.test(t.p.name)&&(t.owners||[]).length>1);
-const pv=(t,n)=>t.personal&&typeof t.personal[n]==="number"?t.personal[n]:0;
+// Shared tasks (two or more owners): each person tracks their own progress; the task shows the average.
+const isPersonal=t=>!!(t&&(t.owners||[]).length>1);
+const pv=(t,n)=>{if(t.personal&&typeof t.personal[n]==="number")return t.personal[n];if(t.personal&&Object.keys(t.personal).length)return 0;return t.status==="Done"?10:(typeof t.progress==="number"?t.progress:0)};
 const canPersonal=(t,n)=>!!S.me&&(S.me.admin||S.me.name===n)&&(t.owners||[]).includes(n);
 function ppBars(t,editable){return `<span class="ppl">${t.owners.map(n=>{const v=pv(t,n),ed=editable&&canPersonal(t,n);return `<span class="ppr" title="${esc(n)}: ${v*10}%${ed?" — click to update":""}"><span class="ppn">${esc(n[0])}</span><span class="pg10 sm${ed?" pedit":""}"${ed?` data-ppid="${esc(t.id)}" data-ppn="${esc(n)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${ed?` data-ppv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span></span>`}).join("")}</span>`}
 function pgBar(t,edit){if(isPersonal(t))return ppBars(t,false);const v=prog(t);return `<span class="pg10${edit?" edit":""}" title="${v*10}% done${edit?" — click to update":""}"${edit?` data-pgid="${esc(t.id)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${edit?` data-pgv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span>`}
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
-  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div style="margin:6px 0 2px">${isPersonal(t)?ppBars(t,false):pgBar(t,false)}</div><div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
+  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div style="margin:6px 0 2px">${isPersonal(t)?ppBars(t,false):pgBar(t,false)}${t.checklist?` <span class="small mute" title="Checklist">☑ ${esc(t.checklist)}</span>`:""}</div><div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
   ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
   ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
   ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
@@ -604,7 +619,7 @@ function taskTable(ts){
     const done=t.status==="Done",dc=done?"":dueCls(t.d);
     const st=t.status==="In Progress"?`<span class="st ip">In progress</span>`:t.status==="Blocked"?`<span class="st bk">Blocked</span>`:"";
     return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""}${t.canEdit===false?` disabled title="Only the owners or Mostafa can change this"`:""} aria-label="Mark ${esc(t.title)} done"></td>
-      <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}<br><button type="button" class="ulink" data-upd="${esc(t.id)}">📝 Update${t.lastUpdate?` · ${esc(daysAgo(t.lastUpdate))}`:""}</button></td>
+      <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}<br><button type="button" class="ulink" data-upd="${esc(t.id)}">📝 Update${t.lastUpdate?` · ${esc(daysAgo(t.lastUpdate))}`:""}</button> <button type="button" class="ulink" data-chk="${esc(t.id)}">${t.checklist?`☑ ${esc(t.checklist)}`:"+ Checklist"}</button></td>
       <td class="pgc">${isPersonal(t)?ppBars(t,!done):pgBar(t,!done&&canProg(t))}</td><td class="ow">${initials(t.owners)}</td><td class="du r ${done?"done":dc}">${done?esc(doneTxt(t)):t.d?esc(dueTxt(t.d)):"—"}</td></tr>`}).join("");
   return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Progress</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -694,9 +709,9 @@ function openDlg(id,pre={}){
   $("dlgT").textContent=t?(ro?"Task":"Edit task"):"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
   dlgPg=t?(typeof t.progress==="number"?t.progress:0):0;const pgOK=!ro&&(!t||canProg(t));
-  dlgPers=t&&isPersonal(t)?{...(t.personal||{})}:null;drawPg(pgOK);
-  $("xPgNote").textContent=dlgPers?"Each person tracks their own progress; click your own row. The task is done when everyone reaches 100%.":!pgOK?"Only the task's owners can update its progress.":t&&t.status==="Done"?"Done tasks count as 100%.":"Click a block: each one is 10%.";
-  $("btnDel").hidden=!t||ro;$("btnUpd").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
+  dlgPers=null;if(t&&isPersonal(t)){dlgPers={};t.owners.forEach(o=>dlgPers[o]=pv(t,o))}drawPg(pgOK);
+  $("xPgNote").textContent=dlgPers?"Shared task: each person sets their own progress on their row, and the task shows the average. It's marked done when everyone reaches 100%.":!pgOK?"Only the task's owners can update its progress.":t&&t.status==="Done"?"Done tasks count as 100%.":"Click a block: each one is 10%.";
+  $("btnDel").hidden=!t||ro;$("btnUpd").hidden=!t;$("btnChk").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
   $("more").open=!!t;if(ro)$("xMsg").textContent="View only: just the owners or Mostafa can change this task.";
   $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(pday(v.due))}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
@@ -713,11 +728,11 @@ document.addEventListener("click",async e=>{const i=e.target.closest(".pedit [da
   const bar=i.closest("[data-ppid]"),id=bar.dataset.ppid,n=bar.dataset.ppn,t=S.tasks.find(x=>x.id===id);if(!t)return;
   const v=+i.dataset.ppv,nv=pv(t,n)===v?v-1:v;await setPersonal(t,{[n]:nv},`${n}: ${nv*10}%`)},true);
 async function setPersonal(t,ch,label){
-  const prev={...(t.personal||{})},prevP=t.progress,prevS=t.status;t.personal={...prev,...ch};
+  const prev={...(t.personal||{})},prevP=t.progress,prevS=t.status;const seed={};t.owners.forEach(o=>seed[o]=pv(t,o));t.personal={...seed,...ch};
   const vals=t.owners.map(o=>pv(t,o));t.progress=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);render();
   try{const r=await api("tasks/"+t.id,{method:"PATCH",body:{personal:ch}});
     if(r&&r.task){Object.assign(t,{personal:r.task.personal,progress:r.task.progress,status:r.task.status,completed:r.task.completed||""});render()}
-    const undo={};Object.keys(ch).forEach(k=>undo[k]=typeof prev[k]==="number"?prev[k]:0);
+    const undo={};Object.keys(ch).forEach(k=>undo[k]=seed[k]);
     toast(t.status==="Done"&&prevS!=="Done"?"Everyone finished — marked done ✓":label,async()=>{await setPersonal(t,undo,"Undone");if(prevS!=="Done"&&t.status==="Done")patch(t.id,{status:prevS})})}
   catch(err){t.personal=prev;t.progress=prevP;t.status=prevS;render();toast("Not saved: "+err.message)}
 }
@@ -747,6 +762,32 @@ $("nClose").addEventListener("click",e=>{e.stopPropagation();closeNotes()});
 $("nBannerB").addEventListener("click",e=>{e.stopPropagation();window.scrollTo({top:0,behavior:"smooth"});openNotes()});
 $("nList").addEventListener("click",e=>{const li=e.target.closest("[data-nref]");if(!li)return;e.stopPropagation();const id=li.dataset.nref;closeNotes();if(id&&S.tasks.some(t=>t.id===id))openUpd(id);else toast("That task was deleted or moved")});
 document.addEventListener("click",e=>{if(!$("nPanel").hidden&&!e.target.closest("#nPanel,#btnBell"))closeNotes()});
+// Checklist: items to tick (e.g. what to buy), saved as to-do items in the task's Notion page.
+let chkTask=null,chkItems=[],chkBusy=false;
+function renderChk(){const n=chkItems.length,d=chkItems.filter(i=>i.checked).length;
+  $("cCount").textContent=n?`${d} of ${n} done`:"No items yet";$("cProg").style.width=n?Math.round(d/n*100)+"%":"0";
+  $("cList").innerHTML=n?chkItems.map(i=>`<li class="${i.checked?"ok":""}"><label><input type="checkbox" data-cid="${esc(i.id)}"${i.checked?" checked":""}><span>${esc(i.text)}</span></label><button type="button" class="cdel" data-cdel="${esc(i.id)}" aria-label="Remove ${esc(i.text)}" title="Remove">×</button></li>`).join(""):`<li class="mute" style="border:0">Add the first item below. You can paste several lines at once.</li>`}
+function chkSync(r){chkItems=r.items||[];if(chkTask){chkTask.checklist=r.checklist!==undefined?r.checklist:(chkItems.length?`${chkItems.filter(i=>i.checked).length}/${chkItems.length}`:"");render()}renderChk()}
+async function openChk(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;chkTask=t;chkItems=[];
+  $("cT").textContent="Checklist · "+t.title;$("cSub").textContent=`${t.p?t.p.name+" · ":""}${t.owners.length?t.owners.join(", "):"No owner"}`;$("cMsg").textContent="";$("cX").value="";
+  $("cList").innerHTML=`<li class="mute" style="border:0">Loading…</li>`;$("cCount").textContent="";if($("dlg").open)$("dlg").close();$("cdlg").showModal();$("cX").focus();
+  try{const r=await api("tasks/"+id+"/checklist");if(chkTask!==t)return;chkItems=r.items||[];renderChk()}catch(e){$("cList").innerHTML=`<li class="mute">Couldn't load the checklist: ${esc(e.message)}</li>`}}
+$("cfrm").addEventListener("submit",async e=>{e.preventDefault();const t=chkTask,txt=$("cX").value.trim();if(!t||chkBusy)return;if(!txt){$("cMsg").textContent="Write the item first.";$("cX").focus();return}
+  chkBusy=true;$("cAdd").disabled=true;$("cMsg").textContent="Adding…";
+  try{chkSync(await api("tasks/"+t.id+"/checklist",{method:"POST",body:{text:txt}}));$("cX").value="";$("cMsg").textContent="";$("cX").focus()}catch(err){$("cMsg").textContent="Not added: "+err.message}
+  finally{chkBusy=false;$("cAdd").disabled=false}});
+$("cX").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!$("cX").value.includes("\n")){e.preventDefault();$("cfrm").requestSubmit()}});
+$("cList").addEventListener("change",async e=>{const c=e.target.closest("[data-cid]");if(!c||!chkTask)return;const it=chkItems.find(i=>i.id===c.dataset.cid);if(!it)return;
+  it.checked=c.checked;renderChk();try{chkSync(await api("tasks/"+chkTask.id+"/checklist/"+it.id,{method:"PATCH",body:{checked:c.checked}}))}catch(err){it.checked=!c.checked;renderChk();$("cMsg").textContent="Not saved: "+err.message}});
+$("cList").addEventListener("click",async e=>{const d=e.target.closest("[data-cdel]");if(!d||!chkTask)return;const t=chkTask,it=chkItems.find(i=>i.id===d.dataset.cdel);if(!it)return;
+  chkItems=chkItems.filter(i=>i!==it);renderChk();
+  try{chkSync(await api("tasks/"+t.id+"/checklist/"+it.id,{method:"DELETE"}));
+    $("cMsg").innerHTML=`Removed “${esc(it.text)}” · <button type="button" class="ulink" id="cUndo">Undo</button>`;
+    $("cUndo").onclick=async()=>{$("cMsg").textContent="";try{chkSync(await api("tasks/"+t.id+"/checklist",{method:"POST",body:{text:it.text}}))}catch(_){}}}
+  catch(err){chkItems.push(it);renderChk();$("cMsg").textContent="Not removed: "+err.message}});
+$("cClose").addEventListener("click",()=>$("cdlg").close());
+document.addEventListener("click",e=>{const c=e.target.closest("[data-chk]");if(!c)return;e.preventDefault();e.stopPropagation();openChk(c.dataset.chk)},true);
+$("btnChk").addEventListener("click",()=>{if(editing)openChk(editing.id)});
 // Progress updates: a running log per task, saved in the task's Notion page.
 let updTask=null,uPg=0,uPgOK=false,uPers=false;
 function drawUPg(){$("uPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<uPg?"on":""}" aria-label="${(i+1)*10}%"${uPgOK?"":" disabled"}></button>`).join("")+`<b>${uPg*10}%</b>`}

@@ -124,6 +124,8 @@ const fmtPersonal = (o) => Object.entries(o).map(([k, v]) => `${k}=${v}`).join("
 function personalProps(before, changes, me) {
   const owners = before.owners || [];
   const map = { ...before.personal };
+  // First personal update on a task that only had one shared value: start everyone from that value.
+  if (!Object.keys(map).length && typeof before.progress === "number") owners.forEach((o) => { map[o] = before.progress; });
   for (const [name, v] of Object.entries(changes || {})) {
     if (!owners.includes(name)) return { error: `${name} isn't an owner of this task.` };
     if (!me.admin && name !== me.name) return { error: "You can only update your own progress." };
@@ -138,6 +140,23 @@ function personalProps(before, changes, me) {
   if (allDone && before.status !== "Done") { props.Status = { status: { name: "Done" } }; props.Completed = { date: { start: today() } }; }
   else if (avg > 0 && before.status === "To Do") props.Status = { status: { name: "In Progress" } };
   return { props, kept };
+}
+// Checklist: to-do blocks in the task's Notion page.
+const toItem = (bl) => bl.type === "to_do" && bl.to_do ? { id: bl.id, text: (bl.to_do.rich_text || []).map((t) => t.plain_text).join(""), checked: !!bl.to_do.checked } : null;
+async function listChecklist(env, pageId) {
+  const out = [];
+  let cursor;
+  do {
+    const r = await notion(env, `/blocks/${pageId}/children?page_size=100${cursor ? "&start_cursor=" + cursor : ""}`);
+    out.push(...(r.results || []).map(toItem).filter(Boolean));
+    cursor = r.has_more ? r.next_cursor : null;
+  } while (cursor);
+  return out;
+}
+async function saveChecklistCount(env, pageId, items) {
+  const sum = items.length ? `${items.filter((i) => i.checked).length}/${items.length}` : "";
+  await notion(env, "/pages/" + pageId, "PATCH", { properties: { Checklist: { rich_text: sum ? [{ text: { content: sum } }] : [] } } });
+  return sum;
 }
 // Today's date in Cairo, YYYY-MM-DD.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
@@ -166,6 +185,7 @@ function toTask(pg) {
     repeat: sel(p.Repeat),
     progress: p.Progress && typeof p.Progress.number === "number" ? Math.max(0, Math.min(10, Math.round(p.Progress.number))) : null,
     personal: parsePersonal(text(p["Progress by person"])),
+    checklist: text(p.Checklist),
     completed: p.Completed && p.Completed.date ? p.Completed.date.start.slice(0, 10) : "",
     lastUpdate: p["Last update"] && p["Last update"].date ? p["Last update"].date.start.slice(0, 10) : "",
     createdBy: text(p["Created by"]),
@@ -531,6 +551,40 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { in_trash: true });
       log("Task deleted", before.title, `Deleted “${before.title}”`, "In Notion's trash for 30 days");
       return json({ ok: true, id: pg.id });
+    }
+    const cm = route.match(/^tasks\/([0-9a-f-]{32,36})\/checklist(?:\/([0-9a-f-]{32,36}))?$/i);
+    if (cm) {
+      const pageId = cm[1], itemId = cm[2];
+      const task = toTask(await notion(env, "/pages/" + pageId));
+      if (method === "GET" && !itemId) return json({ items: await listChecklist(env, pageId) });
+      if (method === "POST" && !itemId) {
+        const b = await request.json();
+        const lines = String(b.text || "").split(/\n/).map((x) => x.trim()).filter(Boolean).slice(0, 30).map((x) => x.slice(0, 300));
+        if (!lines.length) return json({ error: "Write the item first." }, 400);
+        await notion(env, `/blocks/${pageId}/children`, "PATCH", { children: lines.map((x) => ({ object: "block", type: "to_do", to_do: { rich_text: [{ type: "text", text: { content: x } }], checked: false } })) });
+        const items = await listChecklist(env, pageId);
+        const sum = await saveChecklistCount(env, pageId, items);
+        log("Task edited", task.title, `Checklist on “${task.title}”`, "added: " + lines.join(", "), pageId);
+        return json({ items, checklist: sum }, 201);
+      }
+      if (itemId) {
+        // The item must belong to this task.
+        const bl = await notion(env, "/blocks/" + itemId);
+        const parent = bl.parent && (bl.parent.page_id || bl.parent.block_id);
+        if (!parent || parent.replace(/-/g, "") !== pageId.replace(/-/g, "") || bl.type !== "to_do") return json({ error: "Not an item of this task" }, 404);
+        if (method === "PATCH") {
+          const b = await request.json();
+          const upd = { to_do: {} };
+          if (b.checked !== undefined) upd.to_do.checked = !!b.checked;
+          if (b.text !== undefined) { const t = String(b.text).trim().slice(0, 300); if (!t) return json({ error: "Item can't be empty" }, 400); upd.to_do.rich_text = [{ type: "text", text: { content: t } }]; }
+          await notion(env, "/blocks/" + itemId, "PATCH", upd);
+        } else if (method === "DELETE") {
+          await notion(env, "/blocks/" + itemId, "DELETE");
+        } else return json({ error: "Not found" }, 404);
+        const items = await listChecklist(env, pageId);
+        const sum = await saveChecklistCount(env, pageId, items);
+        return json({ items, checklist: sum });
+      }
     }
     const um = route.match(/^tasks\/([0-9a-f-]{32,36})\/updates$/i);
     if (um && method === "GET") {
