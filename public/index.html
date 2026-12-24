@@ -644,10 +644,10 @@ function toast(t,u){$("toastT").textContent=t;$("toastU").style.display=u?"":"no
 $("toastU").addEventListener("click",()=>{$("toast").style.display="none";undoFn&&undoFn()});
 
 async function patch(id,changes,label){
-  const t=S.tasks.find(x=>x.id===id);if(!t)return;const prev={};Object.keys(changes).forEach(k=>prev[k]=t[k]);
+  const t=S.tasks.find(x=>x.id===id);if(!t)return;const prev={};Object.keys(changes).forEach(k=>prev[k]=t[k]);if(changes.status==="Done"&&t.status!=="Done"&&changes.progress===undefined)prev.progress=typeof t.progress==="number"?t.progress:null;
   Object.assign(t,changes);t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;render();
   try{const r=await api("tasks/"+id,{method:"PATCH",body:changes});
-    if(r&&r.task){t.completed=r.task.completed||"";t.lastUpdate=r.task.lastUpdate||"";render()}
+    if(r&&r.task){t.completed=r.task.completed||"";t.lastUpdate=r.task.lastUpdate||"";t.progress=r.task.progress;t.status=r.task.status||t.status;render()}
     if(r&&r.next){const n=r.next;n.owners=n.owners||[];n.owner=n.owners.join(", ");n.d=pday(n.due);n.p=P[n.projectId]||null;S.tasks.push(n);render();
       toast(`Done ✓ Next one added for ${n.d?fmt(n.d):"later"}`,async()=>{S.tasks=S.tasks.filter(x=>x!==n);render();try{await api("tasks/"+n.id,{method:"DELETE"})}catch(_){}patch(id,prev,"Undone")});return}
     if(label)toast(label,()=>patch(id,prev,"Undone"))}

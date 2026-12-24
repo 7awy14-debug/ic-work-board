@@ -444,7 +444,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const props = toProps(b, true);
       if (!props.Status) props.Status = { status: { name: "To Do" } };
       props["Created by"] = { rich_text: [{ text: { content: me.name } }] };
-      if (b.status === "Done") props.Completed = { date: { start: today() } };
+      if (b.status === "Done") { props.Completed = { date: { start: today() } }; props.Progress = { number: 10 }; }
       const pg = await notion(env, "/pages", "POST", { parent: { type: "data_source_id", data_source_id: env.TASKS_DS }, properties: props });
       const task = toTask(pg);
       log("Task added", task.title, `Added “${task.title}”`, `owners: ${task.owners.join(", ") || "—"}; due: ${task.due || "—"}`);
@@ -456,9 +456,18 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const before = toTask(await notion(env, "/pages/" + m[1]));
       if (!canEdit(before)) return deny("You can only edit tasks you own or created. Ask Mostafa.");
       // Progress is set by the task's owners (or the admin); a task with no owner is open to everyone.
-      if (b.progress !== undefined && b.progress !== before.progress && !me.admin && before.owners.length && !before.owners.includes(me.name)) return deny("Only the task's owners can update its progress.");
+      const reopening = before.status === "Done" && b.status !== undefined && b.status !== "Done";
+      if (!reopening && b.progress !== undefined && b.progress !== before.progress && !me.admin && before.owners.length && !before.owners.includes(me.name)) return deny("Only the task's owners can update its progress.");
       const pp = toProps(b, false);
-      if (b.status !== undefined && b.status !== before.status) pp.Completed = { date: b.status === "Done" ? { start: today() } : null };
+      if (b.status !== undefined && b.status !== before.status) {
+        pp.Completed = { date: b.status === "Done" ? { start: today() } : null };
+        // Done means 100%. Reopening a 100% task drops it to 90% so it doesn't look finished.
+        if (b.status === "Done") pp.Progress = { number: 10 };
+        else if (before.status === "Done" && b.progress === undefined && (before.progress === null || before.progress >= 10)) pp.Progress = { number: 9 };
+        // A reopened task that still has progress is in progress, not "To Do".
+        const left = pp.Progress ? pp.Progress.number : before.progress;
+        if (before.status === "Done" && b.status === "To Do" && left > 0) pp.Status = { status: { name: "In Progress" } };
+      }
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: pp });
       const task = toTask(pg);
       const d = diff(before, b);
