@@ -109,6 +109,36 @@ async function queryAll(env, dataSourceId) {
   return out;
 }
 
+// Per-person progress (Skills trainings and readings with several owners), stored as "Mostafa=4, Abdullah=7".
+function parsePersonal(s) {
+  const o = {};
+  String(s || "").split(",").forEach((part) => {
+    const m = part.match(/^\s*([^=]+?)\s*=\s*(\d{1,2})\s*$/);
+    if (m) o[m[1]] = Math.max(0, Math.min(10, +m[2]));
+  });
+  return o;
+}
+const fmtPersonal = (o) => Object.entries(o).map(([k, v]) => `${k}=${v}`).join(", ");
+// Apply personal progress changes {name: 0-10}. Members change only their own; the admin can change anyone's.
+// Returns Notion properties (Progress by person, Progress = average, and Status/Completed when it follows) or {error}.
+function personalProps(before, changes, me) {
+  const owners = before.owners || [];
+  const map = { ...before.personal };
+  for (const [name, v] of Object.entries(changes || {})) {
+    if (!owners.includes(name)) return { error: `${name} isn't an owner of this task.` };
+    if (!me.admin && name !== me.name) return { error: "You can only update your own progress." };
+    if (!(Number.isInteger(v) && v >= 0 && v <= 10)) return { error: "Progress must be a whole number from 0 to 10" };
+    map[name] = v;
+  }
+  const kept = {};
+  owners.forEach((o) => { kept[o] = map[o] || 0; });
+  const avg = Math.round(owners.reduce((a, o) => a + kept[o], 0) / Math.max(1, owners.length));
+  const props = { "Progress by person": { rich_text: [{ text: { content: fmtPersonal(kept) } }] }, Progress: { number: avg } };
+  const allDone = owners.length && owners.every((o) => kept[o] === 10);
+  if (allDone && before.status !== "Done") { props.Status = { status: { name: "Done" } }; props.Completed = { date: { start: today() } }; }
+  else if (avg > 0 && before.status === "To Do") props.Status = { status: { name: "In Progress" } };
+  return { props, kept };
+}
 // Today's date in Cairo, YYYY-MM-DD.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 // Progress updates live in the task's Notion page body, one paragraph each:
@@ -135,6 +165,7 @@ function toTask(pg) {
     notes: text(p.Notes),
     repeat: sel(p.Repeat),
     progress: p.Progress && typeof p.Progress.number === "number" ? Math.max(0, Math.min(10, Math.round(p.Progress.number))) : null,
+    personal: parsePersonal(text(p["Progress by person"])),
     completed: p.Completed && p.Completed.date ? p.Completed.date.start.slice(0, 10) : "",
     lastUpdate: p["Last update"] && p["Last update"].date ? p["Last update"].date.start.slice(0, 10) : "",
     createdBy: text(p["Created by"]),
@@ -459,6 +490,13 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const reopening = before.status === "Done" && b.status !== undefined && b.status !== "Done";
       if (!reopening && b.progress !== undefined && b.progress !== before.progress && !me.admin && before.owners.length && !before.owners.includes(me.name)) return deny("Only the task's owners can update its progress.");
       const pp = toProps(b, false);
+      let personalNote = "";
+      if (b.personal && typeof b.personal === "object") {
+        const r = personalProps(before, b.personal, me);
+        if (r.error) return json({ error: r.error }, r.error.startsWith("You can only") ? 403 : 400);
+        Object.assign(pp, r.props);
+        personalNote = Object.keys(b.personal).map((n) => `${n}: ${(before.personal[n] || 0) * 10}% → ${r.kept[n] * 10}%`).join("; ");
+      }
       if (b.status !== undefined && b.status !== before.status) {
         pp.Completed = { date: b.status === "Done" ? { start: today() } : null };
         // Done means 100%. Reopening a 100% task drops it to 90% so it doesn't look finished.
@@ -471,6 +509,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const pg = await notion(env, "/pages/" + m[1], "PATCH", { properties: pp });
       const task = toTask(pg);
       const d = diff(before, b);
+      if (personalNote) log("Task edited", task.title, `Progress on “${task.title}”`, personalNote, task.id);
       if (d) log("Task edited", task.title, b.status && b.status !== before.status ? `Moved “${task.title}” to ${b.status}` : `Edited “${task.title}”`, d);
       // A repeating task marked Done gets its next copy, with the next due date.
       let next = null;
@@ -511,13 +550,19 @@ export async function onRequest({ request, env, params, waitUntil }) {
         if (!canProg) return deny("Only the task's owners can update its progress.");
         progress = b.progress;
       }
-      const shown = progress !== null ? progress : before.status === "Done" ? 10 : before.progress;
+      let personal = null;
+      if (b.myProgress !== undefined && b.myProgress !== null) {
+        const r = personalProps(before, { [me.name]: b.myProgress }, me);
+        if (r.error) return json({ error: r.error }, 400);
+        personal = r;
+      }
+      const shown = personal ? personal.kept[me.name] : progress !== null ? progress : before.status === "Done" ? 10 : before.progress;
       const day = today();
       const head = `📝 Update · ${day} · ${me.name}${typeof shown === "number" ? ` · ${shown * 10}%` : ""}`;
       const res = await notion(env, `/blocks/${um[1]}/children`, "PATCH", {
         children: [{ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: head }, annotations: { bold: true } }, { type: "text", text: { content: "\n" + t } }] } }],
       });
-      const props = { "Last update": { date: { start: day } } };
+      const props = { "Last update": { date: { start: day } }, ...(personal ? personal.props : {}) };
       if (progress !== null) {
         props.Progress = { number: progress };
         if (progress > 0 && before.status === "To Do") props.Status = { status: { name: "In Progress" } };

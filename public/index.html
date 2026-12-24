@@ -222,6 +222,9 @@ td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:1
 .npanel li:hover{background:var(--wash8)}.npanel li.new{background:rgba(143,211,255,.08)}.npanel li.new .nt::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sky);margin-right:6px}
 .npanel .nt{font-size:14px}.npanel .nx{font-size:13px;color:var(--mute);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.npanel .nw{font-size:12px;color:var(--mute);margin-top:2px}
 .nbanner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(143,211,255,.1);border:1px solid rgba(143,211,255,.35)}
+.ppl{display:inline-flex;flex-direction:column;gap:3px}.ppr{display:inline-flex;align-items:center;gap:5px}.ppn{font-size:11px;font-weight:700;color:var(--mute);width:10px}
+.pg10.sm i{height:8px}.pg10.pedit i{cursor:pointer}.pg10.sm b{font-size:11px;min-width:28px}
+.ppbig{display:grid;gap:8px}.ppbig .row{display:flex;align-items:center;gap:10px}.ppbig .nm{width:84px;font-size:14px}
 .ulink{background:none;border:0;padding:2px 0 0;min-height:0;font-size:12px;color:var(--sky);cursor:pointer}.ulink:hover{text-decoration:underline}
 .due.done,.tt td.du.done{color:var(--ok)}
 #udlg{width:min(560px,94vw)}#uList{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto}
@@ -555,10 +558,15 @@ function boardList(){
 // Progress: 0–10 steps shown as 0–100%. Done counts as 100%.
 const prog=t=>t.status==="Done"?10:(typeof t.progress==="number"?t.progress:0);
 const canProg=t=>!!S.me&&(S.me.admin||!(t.owners||[]).length||(t.owners||[]).includes(S.me.name));
-function pgBar(t,edit){const v=prog(t);return `<span class="pg10${edit?" edit":""}" title="${v*10}% done${edit?" — click to update":""}"${edit?` data-pgid="${esc(t.id)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${edit?` data-pgv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span>`}
+// Shared trainings and readings (Skills project, several owners): each person tracks their own progress.
+const isPersonal=t=>!!(t&&t.p&&/^skills$/i.test(t.p.name)&&(t.owners||[]).length>1);
+const pv=(t,n)=>t.personal&&typeof t.personal[n]==="number"?t.personal[n]:0;
+const canPersonal=(t,n)=>!!S.me&&(S.me.admin||S.me.name===n)&&(t.owners||[]).includes(n);
+function ppBars(t,editable){return `<span class="ppl">${t.owners.map(n=>{const v=pv(t,n),ed=editable&&canPersonal(t,n);return `<span class="ppr" title="${esc(n)}: ${v*10}%${ed?" — click to update":""}"><span class="ppn">${esc(n[0])}</span><span class="pg10 sm${ed?" pedit":""}"${ed?` data-ppid="${esc(t.id)}" data-ppn="${esc(n)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${ed?` data-ppv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span></span>`}).join("")}</span>`}
+function pgBar(t,edit){if(isPersonal(t))return ppBars(t,false);const v=prog(t);return `<span class="pg10${edit?" edit":""}" title="${v*10}% done${edit?" — click to update":""}"${edit?` data-pgid="${esc(t.id)}"`:""}>${Array.from({length:10},(_,i)=>`<i class="${i<v?"on":""}"${edit?` data-pgv="${i+1}"`:""}></i>`).join("")}<b>${v*10}%</b></span>`}
 function card(t){
   const dc=t.status==="Done"?"":dueCls(t.d);
-  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div style="margin:6px 0 2px">${pgBar(t,false)}</div><div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
+  return `<button class="card${t.canEdit===false?" ro":""}" draggable="${t.canEdit===false?"false":"true"}" data-id="${esc(t.id)}"><div class="t">${t.canEdit===false?`<span class="lock" title="View only: you're not an owner">🔒</span> `:""}${esc(t.title)}</div>${t.notes?`<div class="desc">${esc(t.notes)}</div>`:""}<div style="margin:6px 0 2px">${isPersonal(t)?ppBars(t,false):pgBar(t,false)}</div><div class="meta">${t.repeat?`<span class="rep" title="Repeats ${esc(t.repeat.toLowerCase())}">↻ ${esc(t.repeat)}</span>`:""}
   ${t.priority?`<span class="pr" style="background:${PR_C[t.priority]}" title="${esc(t.priority)} priority"></span>`:""}
   ${t.p?`<span class="pchip" style="color:${areaC(t.p)}">${esc(t.p.name)}</span>`:""}
   ${t.owner?`<span>${esc(t.owner)}</span>`:`<span class="miss">No owner</span>`}
@@ -597,7 +605,7 @@ function taskTable(ts){
     const st=t.status==="In Progress"?`<span class="st ip">In progress</span>`:t.status==="Blocked"?`<span class="st bk">Blocked</span>`:"";
     return `<tr class="${done?"done":""}"><td class="ck"><input type="checkbox" data-done="${esc(t.id)}" ${done?"checked":""}${t.canEdit===false?` disabled title="Only the owners or Mostafa can change this"`:""} aria-label="Mark ${esc(t.title)} done"></td>
       <td><span class="nm" data-id="${esc(t.id)}" title="${esc(t.notes||"")}">${esc(t.title)}</span>${st}${t.repeat?`<span class="rp" title="Repeats ${esc(t.repeat.toLowerCase())}">↻</span>`:""}<br><button type="button" class="ulink" data-upd="${esc(t.id)}">📝 Update${t.lastUpdate?` · ${esc(daysAgo(t.lastUpdate))}`:""}</button></td>
-      <td class="pgc">${pgBar(t,!done&&canProg(t))}</td><td class="ow">${initials(t.owners)}</td><td class="du r ${done?"done":dc}">${done?esc(doneTxt(t)):t.d?esc(dueTxt(t.d)):"—"}</td></tr>`}).join("");
+      <td class="pgc">${isPersonal(t)?ppBars(t,!done):pgBar(t,!done&&canProg(t))}</td><td class="ow">${initials(t.owners)}</td><td class="du r ${done?"done":dc}">${done?esc(doneTxt(t)):t.d?esc(dueTxt(t.d)):"—"}</td></tr>`}).join("");
   return `<table class="tt"><thead><tr><th></th><th>Task</th><th>Progress</th><th>Owners</th><th class="r">Due</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function renderTimeline(o){
@@ -685,16 +693,34 @@ function openDlg(id,pre={}){
   ["xT","xP","xS","xR","xRp","xD","xN"].forEach(id=>$(id).disabled=ro);$("btnSave").hidden=ro;
   $("dlgT").textContent=t?(ro?"Task":"Edit task"):"New task";$("xT").value=v.title;$("xP").value=v.projectId||"";$("xS").value=v.status;$("xR").value=v.priority||"";$("xRp").value=v.repeat||"";
   $("xD").value=v.due||"";$("xN").value=v.notes||"";$("xMsg").textContent="";
-  dlgPg=t?(typeof t.progress==="number"?t.progress:0):0;const pgOK=!ro&&(!t||canProg(t));drawPg(pgOK);
-  $("xPgNote").textContent=!pgOK?"Only the task's owners can update its progress.":t&&t.status==="Done"?"Done tasks count as 100%.":"Click a block: each one is 10%.";
+  dlgPg=t?(typeof t.progress==="number"?t.progress:0):0;const pgOK=!ro&&(!t||canProg(t));
+  dlgPers=t&&isPersonal(t)?{...(t.personal||{})}:null;drawPg(pgOK);
+  $("xPgNote").textContent=dlgPers?"Each person tracks their own progress; click your own row. The task is done when everyone reaches 100%.":!pgOK?"Only the task's owners can update its progress.":t&&t.status==="Done"?"Done tasks count as 100%.":"Click a block: each one is 10%.";
   $("btnDel").hidden=!t||ro;$("btnUpd").hidden=!t;$("xLink").hidden=!(t&&/^https:\/\//.test(t.url||""));if(t)$("xLink").href=t.url;
   $("more").open=!!t;if(ro)$("xMsg").textContent="View only: just the owners or Mostafa can change this task.";
   $("defaults").textContent=t?"":`Will be saved as: ${(v.owners||[]).join(", ")||"no owner"} · due ${fmt(pday(v.due))}${v.projectId&&P[v.projectId]?" · "+P[v.projectId].name:""}. Change below if needed.`;
   $("dlg").showModal();$("xT").focus();
 }
-let dlgPg=0;
-function drawPg(ok){$("xPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<dlgPg?"on":""}" aria-label="${(i+1)*10}%"${ok?"":" disabled"}></button>`).join("")+`<b>${dlgPg*10}%</b>`;$("xPg").dataset.ok=ok?"1":""}
-$("xPg").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b||b.disabled)return;const v=+b.dataset.v;dlgPg=dlgPg===v?v-1:v;drawPg(true)});
+let dlgPg=0,dlgPers=null;
+function drawPg(ok){if(dlgPers&&editing){$("xPg").className="ppbig";$("xPg").dataset.ok="";
+  $("xPg").innerHTML=editing.owners.map(n=>{const v=dlgPers[n]||0,ed=canPersonal(editing,n)&&editing.status!=="Done";return `<div class="row"><span class="nm">${esc(n)}</span><span class="pg10 big" data-pn="${esc(n)}">${Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<v?"on":""}" aria-label="${esc(n)} ${(i+1)*10}%"${ed?"":" disabled"}></button>`).join("")}<b>${v*10}%</b></span></div>`}).join("");return}
+  $("xPg").className="pg10 big";$("xPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<dlgPg?"on":""}" aria-label="${(i+1)*10}%"${ok?"":" disabled"}></button>`).join("")+`<b>${dlgPg*10}%</b>`;$("xPg").dataset.ok=ok?"1":""}
+$("xPg").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b||b.disabled)return;const v=+b.dataset.v;
+  if(dlgPers){const n=b.closest("[data-pn]").dataset.pn;dlgPers[n]=(dlgPers[n]||0)===v?v-1:v;drawPg(false);return}
+  dlgPg=dlgPg===v?v-1:v;drawPg(true)});
+// Personal progress: each owner clicks a block on their own row.
+document.addEventListener("click",async e=>{const i=e.target.closest(".pedit [data-ppv]");if(!i)return;e.preventDefault();e.stopPropagation();
+  const bar=i.closest("[data-ppid]"),id=bar.dataset.ppid,n=bar.dataset.ppn,t=S.tasks.find(x=>x.id===id);if(!t)return;
+  const v=+i.dataset.ppv,nv=pv(t,n)===v?v-1:v;await setPersonal(t,{[n]:nv},`${n}: ${nv*10}%`)},true);
+async function setPersonal(t,ch,label){
+  const prev={...(t.personal||{})},prevP=t.progress,prevS=t.status;t.personal={...prev,...ch};
+  const vals=t.owners.map(o=>pv(t,o));t.progress=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);render();
+  try{const r=await api("tasks/"+t.id,{method:"PATCH",body:{personal:ch}});
+    if(r&&r.task){Object.assign(t,{personal:r.task.personal,progress:r.task.progress,status:r.task.status,completed:r.task.completed||""});render()}
+    const undo={};Object.keys(ch).forEach(k=>undo[k]=typeof prev[k]==="number"?prev[k]:0);
+    toast(t.status==="Done"&&prevS!=="Done"?"Everyone finished — marked done ✓":label,async()=>{await setPersonal(t,undo,"Undone");if(prevS!=="Done"&&t.status==="Done")patch(t.id,{status:prevS})})}
+  catch(err){t.personal=prev;t.progress=prevP;t.status=prevS;render();toast("Not saved: "+err.message)}
+}
 // Quick update from a project card: owners click a block in the task's progress bar.
 document.addEventListener("click",async e=>{const i=e.target.closest(".pg10.edit [data-pgv]");if(!i)return;e.preventDefault();e.stopPropagation();
   const id=i.closest("[data-pgid]").dataset.pgid,t=S.tasks.find(x=>x.id===id);if(!t)return;
@@ -722,12 +748,14 @@ $("nBannerB").addEventListener("click",e=>{e.stopPropagation();window.scrollTo({
 $("nList").addEventListener("click",e=>{const li=e.target.closest("[data-nref]");if(!li)return;e.stopPropagation();const id=li.dataset.nref;closeNotes();if(id&&S.tasks.some(t=>t.id===id))openUpd(id);else toast("That task was deleted or moved")});
 document.addEventListener("click",e=>{if(!$("nPanel").hidden&&!e.target.closest("#nPanel,#btnBell"))closeNotes()});
 // Progress updates: a running log per task, saved in the task's Notion page.
-let updTask=null,uPg=0,uPgOK=false;
+let updTask=null,uPg=0,uPgOK=false,uPers=false;
 function drawUPg(){$("uPg").innerHTML=Array.from({length:10},(_,i)=>`<button type="button" data-v="${i+1}" class="${i<uPg?"on":""}" aria-label="${(i+1)*10}%"${uPgOK?"":" disabled"}></button>`).join("")+`<b>${uPg*10}%</b>`}
 async function openUpd(id){
   const t=S.tasks.find(x=>x.id===id);if(!t)return;updTask=t;
   $("uT").textContent=t.title;$("uSub").textContent=`${t.p?t.p.name+" · ":""}${t.owners.length?t.owners.join(", "):"No owner"} · ${t.status==="Done"?doneTxt(t):t.status}`;
-  uPg=prog(t);uPgOK=t.status!=="Done"&&canProg(t);drawUPg();$("uPgRow").hidden=t.status==="Done";
+  uPers=isPersonal(t)&&!!S.me&&t.owners.includes(S.me.name);
+  uPg=uPers?pv(t,S.me.name):prog(t);uPgOK=t.status!=="Done"&&(isPersonal(t)?uPers:canProg(t));drawUPg();$("uPgRow").hidden=t.status==="Done";
+  $("uPgRow").querySelector("label").textContent=uPers?"Your progress now":"Progress now";
   $("uX").value="";$("uMsg").textContent=uPgOK||t.status==="Done"?"":"Only the task's owners can change its progress; anyone can post an update.";
   $("uList").innerHTML=`<li class="mute">Loading…</li>`;if($("dlg").open)$("dlg").close();$("udlg").showModal();$("uX").focus();
   try{const r=await api("tasks/"+id+"/updates");if(updTask!==t)return;renderUpd(r.updates||[])}catch(e){$("uList").innerHTML=`<li class="mute">Couldn't load updates: ${esc(e.message)}</li>`}
@@ -738,10 +766,10 @@ $("uClose").addEventListener("click",()=>$("udlg").close());
 $("ufrm").addEventListener("submit",async e=>{
   e.preventDefault();const t=updTask;if(!t)return;const txt=$("uX").value.trim();
   if(!txt){$("uMsg").textContent="Write what changed first.";$("uX").focus();return}
-  const body={text:txt};if(uPgOK&&uPg!==prog(t))body.progress=uPg;
+  const body={text:txt};if(uPgOK){if(uPers){if(uPg!==pv(t,S.me.name))body.myProgress=uPg}else if(uPg!==prog(t))body.progress=uPg}
   $("uPost").disabled=true;$("uMsg").textContent="Posting…";
   try{const r=await api("tasks/"+t.id+"/updates",{method:"POST",body});
-    if(r.task){t.progress=r.task.progress;t.status=r.task.status;t.lastUpdate=r.task.lastUpdate;render();$("uSub").textContent=`${t.p?t.p.name+" · ":""}${t.owners.length?t.owners.join(", "):"No owner"} · ${t.status}`}
+    if(r.task){t.progress=r.task.progress;t.personal=r.task.personal||t.personal;t.completed=r.task.completed||t.completed;t.status=r.task.status;t.lastUpdate=r.task.lastUpdate;render();$("uSub").textContent=`${t.p?t.p.name+" · ":""}${t.owners.length?t.owners.join(", "):"No owner"} · ${t.status}`}
     const old=[...$("uList").querySelectorAll("li:not(.mute)")].map(li=>li.outerHTML).join("");
     $("uList").innerHTML=`<li><div class="uh">${initials([r.update.who])}<b>${esc(r.update.who)}</b><span>${esc(fmt(pday(r.update.date)))}</span>${r.update.pct!=null?`<span>${r.update.pct}%</span>`:""}</div><div class="ut">${esc(r.update.text)}</div></li>`+old;
     $("uX").value="";$("uMsg").textContent="";toast("Update posted")}
@@ -758,7 +786,9 @@ $("frm").addEventListener("submit",async e=>{
   if(!b.title){$("xMsg").textContent="Give the task a name.";return}
   $("btnSave").disabled=true;$("xMsg").textContent="Saving…";
   try{
-    if(editing){const ch={};Object.keys(b).forEach(k=>{if(k==="progress"?true:k==="owners"?(editing.owners||[]).join("|")!==b.owners.join("|"):(editing[k]||"")!==b[k])ch[k]=b[k]});$("dlg").close();if(Object.keys(ch).length)await patch(editing.id,ch,"Saved")}
+    if(editing){const ed=editing,ch={};Object.keys(b).forEach(k=>{if(k==="progress"?true:k==="owners"?(ed.owners||[]).join("|")!==b.owners.join("|"):(ed[k]||"")!==b[k])ch[k]=b[k]});
+      const pc={};if(dlgPers)Object.keys(dlgPers).forEach(n=>{if((dlgPers[n]||0)!==pv(ed,n)&&canPersonal(ed,n))pc[n]=dlgPers[n]||0});
+      $("dlg").close();if(Object.keys(ch).length)await patch(ed.id,ch,"Saved");if(Object.keys(pc).length)await setPersonal(ed,pc,"Progress saved")}
     else{const r=await api("tasks",{method:"POST",body:b});const t=r.task;t.canEdit=true;t.owners=t.owners||[];t.owner=t.owners.join(", ");t.d=pday(t.due);t.p=P[t.projectId]||null;S.tasks.push(t);$("dlg").close();render();toast("Task added")}
   }catch(err){$("xMsg").textContent="Not saved: "+err.message}
   finally{$("btnSave").disabled=false}
