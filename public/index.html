@@ -350,8 +350,8 @@ td.pgc{white-space:nowrap}@media(max-width:560px){.tt td.du,.tt th.r{font-size:1
       <div class="pick" id="stylePick" role="group" aria-label="Style"></div>
       <div id="modeRow" hidden style="margin-top:14px"><div class="small mute" style="margin-bottom:6px">Cozy colours</div><div class="pick" id="modePick" role="group" aria-label="Cozy colours"></div></div>
     </div>
-    <div class="panel"><h2>Quotes</h2>
-      <label class="sw"><input type="checkbox" id="qShow" role="switch">Show the daily quote</label>
+    <div class="panel"><h2>Team quotes</h2>
+      <input type="checkbox" id="qShow" hidden>
       <p class="small mute" id="qNote" style="margin:10px 0 4px"></p>
       <div id="qList"></div>
       <form class="qadd" id="qAdd" hidden><input id="qNew" maxlength="500" placeholder="New quote" aria-label="New quote" autocomplete="off"><input class="qa" id="qAuth" maxlength="120" placeholder="Who said it?" aria-label="Who said it?" autocomplete="off"><button class="pri" id="qBtn">Add</button></form>
@@ -979,7 +979,7 @@ const STARTER_QUOTES=[
 // Q.saved is false while the person is still looking at the starter set. A saved empty list stays empty.
 let Q={email:"",list:null,where:"",saved:false,state:"idle",msg:"",edit:"",busy:false};
 const qKey=e=>"icwb-quotes:"+e;
-const showQ=()=>LS.get("icwb-showquote")!=="0";
+const showQ=()=>true; // the team quote shows for everyone
 const whoSaid=q=>{if(q.author)return q.author;const s=STARTER_QUOTES.find(x=>x.id===q.id&&x.text===q.text);return s&&s.author||"Unknown"};
 const cleanQ=l=>(Array.isArray(l)?l:[]).filter(q=>q&&typeof q.id==="string"&&typeof q.text==="string"&&q.text.trim()).map(q=>({id:q.id,text:q.text,author:typeof q.author==="string"&&q.author?q.author:null}));
 function dailyQuote(list,now=new Date()){
@@ -1026,7 +1026,7 @@ function renderSettings(){
   $("modeRow").hidden=st!=="cozy";$("modePick").innerHTML=pk([["light","Light",md==="light"],["dark","Dark",md==="dark"]]);
   $("qShow").checked=showQ();
   const ok=Q.state==="ready";$("qAdd").hidden=!ok;$("qBtn").disabled=Q.busy;$("qMsg").textContent=ok?Q.msg:"";
-  $("qNote").textContent=Q.state==="loading"?"Loading your quotes…":!ok?"":(Q.where==="local"?"Quotes are saved in this browser only: this server has no cloud storage for them yet. ":"Saved to your account, so they follow you to any device. ")+(Q.saved?"":"These are starter quotes. Add, edit or delete any to start your own list.");
+  $("qNote").textContent=Q.state==="loading"?"Loading your quotes…":!ok?"":(Q.where==="local"?"Quotes are saved in this browser only: this server has no cloud storage for them yet. ":"One list for the whole team: everyone sees the same quote on the Overview each day, and anyone can add, edit or delete. ")+(Q.saved?"":"These are the starter quotes; any change saves them as the team list.");
   $("qList").innerHTML=Q.state==="error"?`<div class="msg" role="alert">${esc(Q.msg)}</div><button type="button" data-qa="retry">Try again</button>`
     :!ok?"":Q.list.length?Q.list.map(q=>Q.edit===q.id
       ?`<div class="qrow"><input class="qe" aria-label="Quote text" maxlength="500" value="${esc(q.text)}"><input class="qa" aria-label="Author" maxlength="120" placeholder="Author" value="${esc(q.author||"")}"><button type="button" class="pri" data-qa="save" data-qid="${esc(q.id)}"${Q.busy?" disabled":""}>Save</button><button type="button" data-qa="cancel" data-qid="${esc(q.id)}">Cancel</button></div>`

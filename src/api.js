@@ -303,15 +303,33 @@ function toProps(b, forCreate) {
   return props;
 }
 
-// Personal quotes, one list per signed-in person, kept in the PREFS KV namespace.
+// Team quotes: one shared list, kept in the PREFS KV namespace.
 // The key comes from the session email only. Not written to the Activity log.
 async function quotes(env, request, email, method) {
   if (!env.PREFS) return json({ error: "Quotes can't be saved on the server yet." }, 501);
-  const key = "quotes:" + email;
+  // One shared list for the whole team, so everyone sees the same quote each day.
+  const key = "quotes:team";
   try {
     if (method === "GET") {
       const raw = await env.PREFS.get(key);
-      return json({ quotes: raw === null || raw === undefined ? null : JSON.parse(raw) }); // null = never saved
+      if (raw !== null && raw !== undefined) return json({ quotes: JSON.parse(raw) });
+      // First time: start the team list from everyone's old personal lists, so nobody's quotes are lost.
+      const merged = [], seen = new Set();
+      try {
+        const keys = await env.PREFS.list({ prefix: "quotes:" });
+        for (const k of keys.keys || []) {
+          if (k.name === key) continue;
+          const l = JSON.parse((await env.PREFS.get(k.name)) || "[]");
+          for (const q of Array.isArray(l) ? l : []) {
+            const t = q && typeof q.text === "string" ? q.text.trim() : "";
+            if (!t || seen.has(t.toLowerCase())) continue;
+            seen.add(t.toLowerCase());
+            merged.push({ id: typeof q.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(q.id) && !merged.some((m) => m.id === q.id) ? q.id : "q-m" + merged.length, text: t.slice(0, 500), author: typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 120) : null });
+          }
+        }
+      } catch (_) { /* fall back to the starter quotes */ }
+      if (merged.length) { await env.PREFS.put(key, JSON.stringify(merged)); return json({ quotes: merged }); }
+      return json({ quotes: null }); // null = the team hasn't saved a list yet: the page shows the starter quotes
     }
     let b;
     try { b = await request.json(); } catch (_) { return json({ error: "Bad request" }, 400); }
